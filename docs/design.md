@@ -486,6 +486,10 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Rookgaard quests in their own section (built 2026-11-28, after the live feedback)
+- **Asked (user):** "Since quests in rook are quite a different section (you can't travel back and forth) mabye rookguard quests should be their own section in the quest list at the bottom".
+- The quest list shows the mainland quests first, then a **Rookgaard** heading with Rook's quests (alphabetical, as the rest). Which ones: the quest's area mentions "Rookgaard" (10 quests now), so an editor fixes a wrong one by its area. Search filters both parts; the heading goes when none of Rook's quests match.
+
 ### Done at the bottom too, and character profiles (built 2026-11-28, after the live feedback)
 - **Asked (user):** "the done button for quests is at the top, it would be better to have it at the bottom (When you finish a quest, atleast aswell as at the top). Also, people play multiple characters, so it would be nice to have the possibility to add more character profiles for this "quest log", so you can keep track of your done quests per character, in local storage. It should be possible to name those profiles their character name."
 - **Done button:** kept at the top and added again under the guide (only when the quest has a guide; without one the top is right there).

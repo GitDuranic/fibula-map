@@ -8,6 +8,9 @@ import { questDoneKey } from './engine/questdb.js';
 const rewardsOf = (q) => q.db?.rewards ?? (q.reward || q.wiki);
 const levelOf = (q) => (q.db ? q.db.level : q.level);
 const areaOf = (q) => (q.db ? q.db.area : q.area);
+// Rookgaard's quests have their own section at the bottom (user 2026-11-28: you can't travel back and forth), by
+// the quest's area.
+const inRook = (q) => /rookgaard/i.test(areaOf(q) || '');
 const matches = (q, text) => [q.n, areaOf(q), rewardsOf(q)].some((s) => (s || '').toLowerCase().includes(text));
 
 // login (13c): null without the quest database, else { user, editor }: a small line at the bottom to log in with
@@ -81,7 +84,9 @@ export default function QuestList({ world, selected, done, onPick, onClose, logi
         {world.questDbError && <div className="tm-muted">Quest database not reachable: showing the built-in list.</div>}
         <div className="tm-muted">{listed.length} quests</div>
         <div className="tm-quest-rows">
-          {shown.map((q) => row(q))}
+          {shown.filter((q) => !inRook(q)).map((q) => row(q))}
+          {shown.some(inRook) && <div className="tm-quest-section">Rookgaard</div>}
+          {shown.filter(inRook).map((q) => row(q))}
           {!shown.length && <div className="tm-muted">None.</div>}
         </div>
         {login && (
