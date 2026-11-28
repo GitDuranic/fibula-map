@@ -474,6 +474,8 @@ export class World {
       this.links = { kinds: links.kinds, links: links.links, linksAt, climbsAt, climbIcons: links.climbIcons || {}, passages: links.passages || [] };
       // Hidden mud holes (opened with a pick, user 2026-11-28): drawn with a pick icon, as nothing on the map shows them.
       this.links.picks = links.links.filter((l) => links.kinds[l[6]] === 'pick');
+      // Pressure plates that need a second player (slice 18): [{ n, plates, helpers, walk, links }].
+      this.links.plates = links.plates || [];
       return this.links;
     });
     return this.linksPromise;

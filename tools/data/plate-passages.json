@@ -1,0 +1,51 @@
+[
+  {
+    "name": "Mintwallin sewers",
+    "plates": [[32468, 32119, 14]],
+    "helpers": 1,
+    "links": [{ "from": [32482, 32170, 14], "kind": "grate" }],
+    "note": "TVP movements/map/thais/mintwallin_sewer_gate_opener.lua (aid 3034): a sewer grate while someone stands on the plate"
+  },
+  {
+    "name": "Dark Pyramid",
+    "plates": [[32810, 31595, 5]],
+    "helpers": 1,
+    "walk": [[32796, 31594, 5]],
+    "note": "TVP movements/map/ab'dendriel/dark_pyramid_wall_1.lua (aid 3019): the brick wall goes while someone stands on the plate"
+  },
+  {
+    "name": "Dark Pyramid",
+    "plates": [[32794, 31595, 5]],
+    "helpers": 1,
+    "walk": [[32796, 31576, 5]],
+    "note": "TVP movements/map/ab'dendriel/dark_pyramid_wall_2.lua (aid 3020)"
+  },
+  {
+    "name": "Desert Dungeon library",
+    "plates": [[32632, 32091, 10]],
+    "helpers": 1,
+    "walk": [[32692, 32102, 10]],
+    "note": "TVP movements/map/venore/desert_dungeon_library_switch.lua (aid 3021): the framework wall goes"
+  },
+  {
+    "name": "Thais Lighthouse",
+    "plates": [[32225, 32268, 9]],
+    "helpers": 1,
+    "links": [{ "from": [32225, 32282, 9], "kind": "stairs" }],
+    "note": "TVP movements/map/thais/lighthouse_stair_tile.lua (aid 3033): the stone tile becomes stairs down"
+  },
+  {
+    "name": "Plains of Havoc",
+    "plates": [[32770, 32282, 10]],
+    "helpers": 1,
+    "walk": [[32771, 32297, 10]],
+    "note": "TVP movements/map/venore/plains_of_havoc_stalagmites.lua (aid 3001 on the mud): the stalagmites go"
+  },
+  {
+    "name": "Demon Helmet",
+    "plates": [[33190, 31629, 13], [33191, 31629, 13]],
+    "helpers": 2,
+    "walk": [[33210, 31630, 13], [33211, 31630, 13], [33212, 31630, 13]],
+    "note": "TVP movements/map/edron/demon_helmet_wall_removal_east/west.lua (aid 3022/3023): the walls go only while both plates have a player on them"
+  }
+]

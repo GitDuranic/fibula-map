@@ -255,6 +255,11 @@ log('Building walk data');
 const { rules: walkRuleMap, counts: walkCounts } = walkRules({ dataDir: DATA, itemInfo, dat });
 const walk = buildWalk({ tileAt, rules: walkRuleMap });
 const walkBytes = [];
+// Pressure plates that need a second player (slice 18, tools/data/plate-passages.json): the tiles they open count as
+// walkable here; the router keeps them closed unless the route asks for helpers.
+let platePassages = [];
+try { platePassages = JSON.parse(fs.readFileSync('tools/data/plate-passages.json', 'utf8')); } catch {}
+const plateWalk = new Set(platePassages.flatMap((p) => (p.walk || []).map((t) => t.join(','))));
 const speeds = new Map();
 const walkTiles = []; // [x, y, z] of every walkable tile, for the climb spots
 // Walkable tiles you first cut a way through (wheat: scythe, jungle grass: machete): [x, y, z, tool index in CUT_TOOLS].
@@ -265,7 +270,7 @@ for (let z = 0; z < 16; z++) {
     const buf = new Uint8Array(CHUNK * CHUNK);
     for (const [i, items] of floors[z].get(`${cx},${cy}`)) {
       const x = cx * CHUNK + (i % CHUNK), y = cy * CHUNK + Math.floor(i / CHUNK);
-      const sp = walk.speedAt(x, y, z);
+      const sp = walk.speedAt(x, y, z) || (plateWalk.has(`${x},${y},${z}`) ? walk.groundSpeedAt(x, y, z) : 0);
       if (sp) {
         buf[i] = Math.max(1, Math.min(255, Math.round(sp / 2))); speeds.set(sp, (speeds.get(sp) || 0) + 1); walkTiles.push([x, y, z]);
         const cut = walk.cutAt(x, y, z);
@@ -277,6 +282,24 @@ for (let z = 0; z < 16; z++) {
   }
 }
 for (const [x, y, z] of pickSpots) walk.addPick(x, y, z);
+// links.json "plates": [{ n name, plates [[x,y,z]], helpers, walk [[x,y,z]], links [[x,y,z, tx,ty,tz, kind]] }] for this
+// map (spots whose tiles aren't on the map are left out).
+const plates = [];
+for (const p of platePassages) {
+  if (!p.plates.every(([x, y, z]) => tileAt(x, y, z))) { log(`Plate passage ${p.name}: plate not on this map, left out`); continue; }
+  const links = [];
+  for (const l of p.links || []) {
+    const [x, y, z] = l.from;
+    // Already a way down there on this map (the old 7.1 map has the Mintwallin grate placed for good): free, no plate.
+    if (walk.links.some((w) => w[0] === x && w[1] === y && w[2] === z)) continue;
+    const to = l.kind === 'grate' ? (tileAt(x, y, z + 1) ? [x, y, z + 1] : null) : walk.down(x, y, z);
+    if (to) links.push([x, y, z, ...to, LINK_KINDS.indexOf(l.kind === 'grate' ? 'grate' : 'step')]);
+  }
+  const walkTiles = (p.walk || []).filter(([x, y, z]) => walk.groundSpeedAt(x, y, z));
+  if (!links.length && !walkTiles.length) { log(`Plate passage ${p.name}: nothing to open on this map, left out`); continue; }
+  plates.push({ n: p.name, plates: p.plates, helpers: p.helpers, walk: walkTiles, links });
+}
+log(`Plate passages: ${plates.length}`);
 log(`Pick spots: ${pickSpots.length}`);
 fs.writeFileSync(path.join(OUT, 'walk.bin'), Buffer.concat(walkBytes.map((b) => Buffer.from(b))));
 log(`Cut-through tiles: ${CUT_TOOLS.map((t, k) => `${cuts.filter((e) => e[3] === k).length} ${t}`).join(', ')}`);
@@ -572,7 +595,7 @@ for (const sp of scriptedPassages) {
 // The icons shown on a route's climbs (slice 11, user): a spellbook for exani hur, a parcel for parcels (client ids).
 const climbIcons = { levitate: toClient(2175), parcels: toClient(2595), pick: toClient(2553) }; // (pick: drawn on pick spots)
 for (const cid of Object.values(climbIcons)) if (cid && dat.items.has(cid)) usedItems.add(cid);
-fs.writeFileSync(path.join(OUT, 'links.json'), JSON.stringify({ kinds: LINK_KINDS, links: walk.links, passages, climbs, climbIcons, cutTools: CUT_TOOLS, cuts }));
+fs.writeFileSync(path.join(OUT, 'links.json'), JSON.stringify({ kinds: LINK_KINDS, links: walk.links, passages, climbs, climbIcons, cutTools: CUT_TOOLS, cuts, plates }));
 log(`Passages: ${passages.length} (${new Set(passages.map((p) => p[0])).size} NPCs), of which ${passages.filter((p) => p[3]).length} need a level`);
 
 // ---------- monsters ----------

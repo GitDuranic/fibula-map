@@ -211,11 +211,24 @@ export function routerMain() {
     // Locked doors by tile: [key number (0 = unknown), x, y, z].
     const lockedAt = new Map();
     for (const [x, y, z, , , num] of doors) { const t = tileIndex(x, y, z); if (t >= 0) { lockedAt.set(t, [num, x, y, z]); flags[t] |= 4; } }
+    // Pressure plates that need a second player (slice 18): [{ n, plates, helpers, walk, links }]. The tiles they open
+    // are flagged like locked doors (plateWalk: tile -> plate); their floor changes carry the plate as a third value.
+    const plates = linksJson.plates || [], plateWalk = new Map(), plateLink = new Map();
+    plates.forEach((p, i) => {
+      for (const [x, y, z] of p.walk) { const t = tileIndex(x, y, z); if (t >= 0) { plateWalk.set(t, i); flags[t] |= 4; mark(t); } }
+      for (const [x, y, z, tx, ty, tz, k] of p.links) {
+        const kind = linksJson.kinds[k], s = tileIndex(x, y, z), d = tileIndex(tx, ty, tz);
+        if (s < 0 || d < 0) continue;
+        mark(s); mark(d); plateLink.set(s, i);
+        if (kind === 'step') { stepLinks.set(s, [d, H.step, i]); flags[s] |= 1; }
+        else { if (!useLinks.has(s)) useLinks.set(s, []); useLinks.get(s).push([d, H[kind], i]); flags[s] |= 2; }
+      }
+    });
     // Compact numbers: the rank of each marked tile.
     const rank = new Uint32Array(words);
     let M = 0;
     for (let w = 0; w < words; w++) { rank[w] = M; M += popcnt(mask[w]); }
-    Object.assign(W, { flags, stepLinks, useLinks, climbLinks, mask, rank, M, teleports, passages, lockedAt, cutAt });
+    Object.assign(W, { flags, stepLinks, useLinks, climbLinks, mask, rank, M, teleports, passages, lockedAt, cutAt, plates, plateWalk, plateLink });
     const X = new Uint16Array(M), Y = new Uint16Array(M), Z = new Uint8Array(M);
     for (let w = 0; w < words; w++) {
       let m = mask[w];
@@ -321,7 +334,8 @@ export function routerMain() {
   // locked(tile): is there a locked door here that is still locked? (Only asked for tiles flagged as locked doors.)
   // yieldEvery: the cheapest search lets other messages in now and then (see onmessage); it then stops when it
   // has been replaced (cancelled() is true) and returns { cancelled: true }.
-  async function route(from, to, speed, level, climb, cheap, locked, cancelled) {
+  // plateOpen(i): may the route use pressure plate passage i (enough helpers, slice 18)?
+  async function route(from, to, speed, level, climb, cheap, locked, cancelled, plateOpen = () => false) {
     const { bytes, flags, stepLinks, useLinks, climbLinks, X, Y, Z, stamp, g, hc, prev, how, via, viaHow, pas } = W;
     const gen = ++W.gen;
     // Step times by ground speed / 2 (walk.bin's unit): 50 * ceil(1000 * ground / speed / 50).
@@ -397,14 +411,16 @@ export function routerMain() {
         const f = flags[nt], diag = dx && dy;
         // Ladders, grates, rope spots, loose stone piles on this tile or next to it.
         if (f & 2) {
-          for (const [d, kind] of useLinks.get(nt)) {
+          for (const [d, kind, pl] of useLinks.get(nt)) {
+            if (pl !== undefined && !plateOpen(pl)) continue;
             const extra = kind === H.dig || kind === H.pick ? stepTime(groundAt(nt)) : 0; // dig the pile (pick the mud), step into the hole, land below
             relax(cid(d), cost + extra + stepTime(groundAt(d)), k, kind, cid(nt), 2, -1);
           }
         }
         if (!dx && !dy) continue;
-        if (f & 1) {
-          const [d, kind] = stepLinks.get(nt);
+        const sl = f & 1 ? stepLinks.get(nt) : null;
+        if (sl && (sl[2] === undefined || plateOpen(sl[2]))) { // (a plate's stairs that aren't there: a plain tile)
+          const [d, kind] = sl;
           if (kind === H.teleport) {
             // One step onto the forcefield (its own ground), and you're at its destination.
             const t1 = stepTime(bytes[nt] * 2 || 100);
@@ -456,13 +472,21 @@ export function routerMain() {
       if (via[c] >= 0 && via[c] !== prev[c]) path.push([X[via[c]], Y[via[c]], Z[via[c]], VIA[viaHow[c]]]);
     }
     path.reverse();
-    return { path, steps: path.filter((e) => !['start', 'npc', 'onto', 'use'].includes(e[3])).length, gold };
+    // The pressure plate passages it goes through (slice 18): an opened tile walked on, or a plate's floor change taken.
+    const used = new Set();
+    for (let i = 0; i < path.length; i++) {
+      const [x, y, z, hw] = path[i], t = tileIndex(x, y, z);
+      if (W.plateWalk.has(t) && hw !== 'start') used.add(W.plateWalk.get(t));
+      if (W.plateLink.has(t) && (hw === 'onto' || hw === 'use') && path[i + 1] && path[i + 1][2] !== z) used.add(W.plateLink.get(t));
+    }
+    const plates = [...used].map((i) => { const p = W.plates[i]; return { n: p.n, plates: p.plates, helpers: p.helpers }; });
+    return { path, steps: path.filter((e) => !['start', 'npc', 'onto', 'use'].includes(e[3])).length, gold, plates };
   }
 
   // Every message replaces the cheapest search that may be running (it stops at its next pause).
   let current = 0;
   self.onmessage = async (e) => {
-    const { id, type, base, from, to, speed, level, climb = 0, doors = { all: false, open: [] } } = e.data;
+    const { id, type, base, from, to, speed, level, climb = 0, helpers = 0, doors = { all: false, open: [] } } = e.data;
     const mine = ++current;
     try {
       if (type === 'load') { await load(base); self.postMessage({ id, ok: true }); return; }
@@ -489,10 +513,16 @@ export function routerMain() {
       const t0 = performance.now();
       const open = new Set(doors.open), free = new Set(doors.free || []); // free: tiles editors marked passable (14a)
       const unit = ([num, x, y, z]) => (num ? `k${num}` : `p${x},${y},${z}`);
-      const locked = (t) => { const d = !doors.all && W.lockedAt.get(t); return !!d && !open.has(unit(d)) && !free.has(`${d[1]},${d[2]},${d[3]}`); };
+      // Pressure plates (slice 18): open when the route has enough helpers; their tiles are flagged like locked doors.
+      const plateOpen = (i) => W.plates[i].helpers <= helpers;
+      const locked = (t) => {
+        const pw = W.plateWalk.get(t);
+        if (pw !== undefined) return !plateOpen(pw);
+        const d = !doors.all && W.lockedAt.get(t); return !!d && !open.has(unit(d)) && !free.has(`${d[1]},${d[2]},${d[3]}`);
+      };
       if (type === 'cheapest') {
         // Least gold, then fastest. Asked after the fastest route is shown; lets other messages in now and then.
-        const cheap = await route(a, b, speed, level, climb, true, locked, () => current !== mine);
+        const cheap = await route(a, b, speed, level, climb, true, locked, () => current !== mine, plateOpen);
         self.postMessage({ id, ...cheap, ms: Math.round(performance.now() - t0) });
         return;
       }
@@ -501,12 +531,12 @@ export function routerMain() {
         self.postMessage({ id, error: 'No route found: these two places are not connected.', ms: Math.round(performance.now() - t0) });
         return;
       }
-      const fast = await route(a, b, speed, level, climb, false, locked);
+      const fast = await route(a, b, speed, level, climb, false, locked, null, plateOpen);
       if (fast.error) {
         // Would it go with all doors open? Then tell which locked doors are in the way.
         let lockedOnPath;
         if (!doors.all) {
-          const any = await route(a, b, speed, level, climb, false, () => false);
+          const any = await route(a, b, speed, level, climb, false, (t) => W.plateWalk.has(t) && locked(t), null, plateOpen);
           if (any.path) {
             const seen = new Map();
             for (const [x, y, z] of any.path) {
@@ -542,10 +572,11 @@ export function createRouter(base) {
     // doors: { all, open: [unit], free: ['x,y,z'], walk: ['x,y,z'] } (see the map's doorUnit; free: tiles editors marked passable, 14a; walk: blocked tiles they marked walkable, 14b). climb: CLIMB_SPELL | CLIMB_PARCELS, what the character can climb with.
     // Resolves to { routes: [{ name: 'Fastest', path, steps, gold }], cheaper } or { error }, also with
     // locked: [{ key, p }] when locked doors are in the way. cheaper: ask cheapest() for a route with less gold.
-    route: async (from, to, speed, level, doors, climb = 0) => { await ready; return ask({ type: 'route', from, to, speed, level, doors, climb }); },
+    // helpers (slice 18): how many other players can stand on pressure plates (0, 1, 2). Routes report the plates they use: plates [{ n, plates, helpers }].
+    route: async (from, to, speed, level, doors, climb = 0, helpers = 0) => { await ready; return ask({ type: 'route', from, to, speed, level, doors, climb, helpers }); },
     // The cheapest route (least gold, then fastest): { path, steps, gold } or { error }, or { cancelled } when a
     // newer request (or cancel()) replaced it.
-    cheapest: async (from, to, speed, level, doors, climb = 0) => { await ready; return ask({ type: 'cheapest', from, to, speed, level, doors, climb }); },
+    cheapest: async (from, to, speed, level, doors, climb = 0, helpers = 0) => { await ready; return ask({ type: 'cheapest', from, to, speed, level, doors, climb, helpers }); },
     cancel: () => { ask({ type: 'cancel' }); },
     // Stops the worker. Requests still waiting are answered with { error, stopped } so nobody waits forever
     // (user 2026-11-23: after a code reload the quest routes never came back).

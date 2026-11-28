@@ -1034,6 +1034,24 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           ctx.drawImage(world.iconCanvas(pickIcon), Math.round(ox + (l[0] + 0.5) * s - size / 2), Math.round(oy + (l[1] + 0.5) * s - size / 2), size, size);
         }
       }
+      // Pressure plates that need a second player (slice 18): a gold ring on each plate, and a dashed one on what it
+      // opens (the wall that goes, the grate or stairs that come), so you can see the two belong together.
+      if (world.links?.plates?.length) {
+        const kk = Math.max(1, Math.round(window.devicePixelRatio || 1)), r = Math.max(7 * kk, s * 0.45);
+        const near = (x, y) => x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1;
+        const ring = (x, y, dashed) => {
+          ctx.setLineDash(dashed ? [4 * kk, 3 * kk] : []);
+          for (const [c, w] of [['#000', 4 * kk], ['#e8c040', 2 * kk]]) {
+            ctx.strokeStyle = c; ctx.lineWidth = w;
+            ctx.beginPath(); ctx.arc(ox + (x + 0.5) * s, oy + (y + 0.5) * s, r, 0, 2 * Math.PI); ctx.stroke();
+          }
+        };
+        for (const p of world.links.plates) {
+          for (const [x, y, z] of p.plates) if (z === v.z && near(x, y)) ring(x, y, false);
+          for (const [x, y, z] of [...p.walk, ...p.links]) if (z === v.z && near(x, y)) ring(x, y, true);
+        }
+        ctx.setLineDash([]);
+      }
       // The hovered floor change gets an arrow: up or down.
       if (hl && !hoverTele && hl[2] === v.z) {
         const l = hoverLink.current, kk = Math.max(1, Math.round(window.devicePixelRatio || 1));

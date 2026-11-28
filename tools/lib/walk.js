@@ -155,5 +155,10 @@ export function buildWalk({ tileAt, rules }) {
   };
   // A pick spot (found while reading the map, it needs the item's action id): use a pick on it, step into the hole.
   const addPick = (x, y, z) => addLink(x, y, z, down(x, y, z), 'pick');
-  return { speedAt, cutAt, links, visitTile, addPick, skipped: () => skipped };
+  // The ground speed of a tile whatever stands on it, or 0 without ground: for tiles a pressure plate opens (slice 18).
+  const groundSpeedAt = (x, y, z) => {
+    for (const id of ids(tileAt(x, y, z) || [])) { const r = rules.get(id); if (r?.ground !== undefined) return r.ground || 100; }
+    return 0;
+  };
+  return { speedAt, cutAt, links, visitTile, addPick, down, groundSpeedAt, skipped: () => skipped };
 }
