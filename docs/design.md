@@ -486,6 +486,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Hidden mud holes: pick spots (built 2026-11-28, after the live feedback)
+- **Asked (user):** "Can you see in the map data what squares you can use a pick on to create a hole? like the one in devil helmet quest? We can use that data to show a pick icon on those tiles and if you click it you go down a layer".
+- **Rule (TVP):** `functions.lua` onUsePick: a muddy floor (`pickGrounds` = 354, 355) with action id `actionIds.pickHole` = 4003 turns into a hole (392) that sends you a floor down. The 7.2 map has 33 such spots; the old converted 7.1 map has 18, mostly the same places, marked with action id **100** instead (no 4003 there), so both ids count. The tile itself looks like any muddy floor.
+- **Data:** the converter collects them while reading the map (it needs the item's action id, which the chunks don't keep) and adds a link kind **'pick'** (end of LINK_KINDS) to the floor below, landing like a dug hole (`down()`).
+- **On the map:** a pick icon on each spot of the floor you look at, from zoom 16 (`world.links.picks`, icon id in `links.json` climbIcons.pick). Hover shows where it leads and a click goes down a floor, as for other floor changes (5d).
+- **Routes:** used like a shovel hole: from the tile or next to it, one extra step for opening it; "Bring: pick" in the Route panel; quest bring lists add a pick ("a hidden mud hole to open on the way").
+
 ### Rookgaard quests in their own section (built 2026-11-28, after the live feedback)
 - **Asked (user):** "Since quests in rook are quite a different section (you can't travel back and forth) mabye rookguard quests should be their own section in the quest list at the bottom".
 - The quest list shows the mainland quests first, then a **Rookgaard** heading with Rook's quests (alphabetical, as the rest). Which ones: the quest's area mentions "Rookgaard" (10 quests now), so an editor fixes a wrong one by its area. Search filters both parts; the heading goes when none of Rook's quests match.

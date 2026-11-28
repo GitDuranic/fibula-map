@@ -1024,6 +1024,16 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           ctx.strokeStyle = '#c050ff'; ctx.lineWidth = 3 * kk; ring(hl[3], hl[4]);
         }
       }
+      // Hidden mud holes (user 2026-11-28: "show a pick icon on those tiles and if you click it you go down a layer"):
+      // the tile looks like any muddy floor, so a pick on it. Hover and click work as for other floor changes.
+      const pickIcon = world.links?.climbIcons?.pick;
+      if (pickIcon && world.links.picks?.length) {
+        const size = Math.max(14, Math.round(s * 0.8));
+        for (const l of world.links.picks) {
+          if (l[2] !== v.z || l[0] < left - 1 || l[0] > right + 1 || l[1] < top - 1 || l[1] > bottom + 1) continue;
+          ctx.drawImage(world.iconCanvas(pickIcon), Math.round(ox + (l[0] + 0.5) * s - size / 2), Math.round(oy + (l[1] + 0.5) * s - size / 2), size, size);
+        }
+      }
       // The hovered floor change gets an arrow: up or down.
       if (hl && !hoverTele && hl[2] === v.z) {
         const l = hoverLink.current, kk = Math.max(1, Math.round(window.devicePixelRatio || 1));

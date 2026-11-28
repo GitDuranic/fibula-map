@@ -8,7 +8,7 @@
 //   the tile you land on (never diagonal: the floor changes);
 // - stepping onto a magic forcefield ("teleport" link): one step onto the forcefield, then you're at its destination;
 // - ladders, sewer grates and rope spots ("use" links, used from the tile or a neighbour) move you the same way:
-//   one step time on the tile you land on; a loose stone pile is dug first and then stepped into (two steps);
+//   one step time on the tile you land on; a loose stone pile is dug first (or a hidden mud hole picked open) and then stepped into (two steps);
 // - a climb or drop (slice 11): exani hur up/down from the tile you stand on, or walking off / into open air with
 //   3 parcels; one step time on the tile you land on, plus CLIMB_MS for saying the spell or putting the parcels
 //   down. Only when the character has them (route option "climb": bit 1 = the spell, bit 2 = parcels);
@@ -46,7 +46,7 @@ function entryTime([, , , how, ground, ground2], speed) {
   if (how === 'npc') return PASSAGE_MS;
   if (how === 'levitate' || how === 'parcels') return CLIMB_MS[how] + stepTime(ground, speed);
   let t = stepTime(ground, speed, how === 'diagonal');
-  if (how === 'dig') t += stepTime(ground2, speed); // dig the pile, step into the hole, land below
+  if (how === 'dig' || how === 'pick') t += stepTime(ground2, speed); // dig the pile (or pick the mud), step into the hole, land below
   return t;
 }
 
@@ -57,13 +57,15 @@ export function routeTime(path, speed) {
   return t;
 }
 
-// The tools a path needs, in this order: rope (rope spots), shovel (holes to dig), scythe (wheat), machete (jungle grass).
-export const ROUTE_TOOLS = ['rope', 'shovel', 'scythe', 'machete'];
+// The tools a path needs, in this order: rope (rope spots), shovel (holes to dig), pick (hidden mud holes), scythe
+// (wheat), machete (jungle grass).
+export const ROUTE_TOOLS = ['rope', 'shovel', 'pick', 'scythe', 'machete'];
 export function routeTools(path) {
   const need = new Set();
   for (const e of path) {
     if (e[3] === 'rope') need.add('rope');
     else if (e[3] === 'dig') need.add('shovel');
+    else if (e[3] === 'pick') need.add('pick');
     if (e[7]) need.add(e[7]);
   }
   return ROUTE_TOOLS.filter((t) => need.has(t));
@@ -110,7 +112,7 @@ export function routerMain() {
   const CLIMB_MS = { levitate: 1000, parcels: 2000 }, CLIMB_SPELL = 1, CLIMB_PARCELS = 2;
   const GOLD = 1e9; // cheapest route: 1 gold weighs more than any walking time (ms)
   // What a path entry says it is ('how'), by code.
-  const HOW = ['start', 'walk', 'diagonal', 'step', 'teleport', 'ladder', 'grate', 'rope', 'dig', 'well', 'npc', 'levitate', 'parcels'];
+  const HOW = ['start', 'walk', 'diagonal', 'step', 'teleport', 'ladder', 'grate', 'rope', 'dig', 'well', 'npc', 'levitate', 'parcels', 'pick'];
   const H = Object.fromEntries(HOW.map((s, i) => [s, i]));
   const VIA = [null, 'onto', 'use'];
   const popcnt = (v) => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
@@ -396,7 +398,7 @@ export function routerMain() {
         // Ladders, grates, rope spots, loose stone piles on this tile or next to it.
         if (f & 2) {
           for (const [d, kind] of useLinks.get(nt)) {
-            const extra = kind === H.dig ? stepTime(groundAt(nt)) : 0; // dig the pile, step into the hole, land below
+            const extra = kind === H.dig || kind === H.pick ? stepTime(groundAt(nt)) : 0; // dig the pile (pick the mud), step into the hole, land below
             relax(cid(d), cost + extra + stepTime(groundAt(d)), k, kind, cid(nt), 2, -1);
           }
         }
@@ -446,7 +448,7 @@ export function routerMain() {
       let ground = 0, ground2 = 0;
       if (hw === H.walk || hw === H.diagonal || hw === H.step) ground = groundAt(c);
       else if (hw === H.teleport) ground = groundAt(via[c]);
-      else if (hw === H.dig) { ground = groundAt(via[c]); ground2 = groundAt(c); }
+      else if (hw === H.dig || hw === H.pick) { ground = groundAt(via[c]); ground2 = groundAt(c); }
       else if (hw !== H.npc) ground = groundAt(c); // ladder, grate, rope, well
       const cut = W.cutAt.get(tileIndex(X[c], Y[c], Z[c]));
       path.push(cut ? [X[c], Y[c], Z[c], HOW[hw], ground, ground2, p, cut] : [X[c], Y[c], Z[c], HOW[hw], ground, ground2, p]);

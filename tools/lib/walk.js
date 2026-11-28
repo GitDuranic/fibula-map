@@ -5,7 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // New kinds go at the end: the index is stored in links.json.
-export const LINK_KINDS = ['step', 'ladder', 'grate', 'rope', 'dig', 'teleport', 'well'];
+export const LINK_KINDS = ['step', 'ladder', 'grate', 'rope', 'dig', 'teleport', 'well', 'pick'];
+// Hidden mud holes (user 2026-11-28, Devil Helmet Quest): a muddy floor with this action id opens into a hole when
+// you use a pick on it (TVP functions.lua onUsePick, global.lua pickGrounds + actionIds.pickHole = 4003). The old
+// converted 7.1 map marks the same spots with action id 100.
+export const PICK_GROUNDS = new Set([354, 355]);
+export const PICK_ACTION_IDS = new Set([4003, 100]);
 const LADDERS_UP = new Set([1386, 3678]); // teleport.lua: used to go up
 const GRATES_DOWN = new Set([430]); // teleport.lua: used to go down
 
@@ -148,5 +153,7 @@ export function buildWalk({ tileAt, rules }) {
     for (const id of ids(items)) { const c = rules.get(id)?.cut; if (c) return c; }
     return null;
   };
-  return { speedAt, cutAt, links, visitTile, skipped: () => skipped };
+  // A pick spot (found while reading the map, it needs the item's action id): use a pick on it, step into the hole.
+  const addPick = (x, y, z) => addLink(x, y, z, down(x, y, z), 'pick');
+  return { speedAt, cutAt, links, visitTile, addPick, skipped: () => skipped };
 }

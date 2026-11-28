@@ -62,7 +62,7 @@ import { loadItemInfo } from './lib/iteminfo.js';
 import { makeTalk } from './lib/talk.js';
 import { loadNpcs, renderOutfit } from './lib/npcs.js';
 import { loadMonsters, spawnGroups } from './lib/monsters.js';
-import { walkRules, buildWalk, LINK_KINDS } from './lib/walk.js';
+import { walkRules, buildWalk, LINK_KINDS, PICK_GROUNDS, PICK_ACTION_IDS } from './lib/walk.js';
 import { buildClimbs, CLIMB_SPELL, CLIMB_PARCELS } from './lib/climb.js';
 import { readRefresh, refreshBin } from './lib/refresh.js';
 import { readHouseTiles, readHouseList, houseSpots } from './lib/houses.js';
@@ -111,6 +111,7 @@ const teleports = []; // [x, y, z, to x, to y, to z]: items with a teleport dest
 // Locked doors and keys (see tools/lib/doors.js): doors [{ pos, sid, num }], keys Map(key number -> key server id).
 const DOOR_LISTS = doorLists(DATA);
 const lockedDoors = [], keys71 = new Map();
+const pickSpots = []; // [x, y, z]: hidden mud holes, opened with a pick (lib/walk.js PICK_GROUNDS)
 const floors = Array.from({ length: 16 }, () => new Map());
 const usedItems = new Set();
 const missing = new Map();
@@ -161,6 +162,7 @@ log('Reading map');
         }
         if (a.tele) teleports.push([...pos, ...a.tele]);
         if (DOOR_LISTS.locked.has(sid)) lockedDoors.push({ pos, sid, num: a.keyhole || a.actionId || 0 });
+        if (PICK_GROUNDS.has(sid) && PICK_ACTION_IDS.has(a.actionId)) pickSpots.push(pos);
         if (DOOR_LISTS.keys.has(sid) && (a.keyNumber || a.actionId) && !keys71.has(a.keyNumber || a.actionId)) keys71.set(a.keyNumber || a.actionId, sid);
         addItem(sid, a.count);
         return true; // look inside containers too (keys in chests)
@@ -274,6 +276,8 @@ for (let z = 0; z < 16; z++) {
     walkBytes.push(buf);
   }
 }
+for (const [x, y, z] of pickSpots) walk.addPick(x, y, z);
+log(`Pick spots: ${pickSpots.length}`);
 fs.writeFileSync(path.join(OUT, 'walk.bin'), Buffer.concat(walkBytes.map((b) => Buffer.from(b))));
 log(`Cut-through tiles: ${CUT_TOOLS.map((t, k) => `${cuts.filter((e) => e[3] === k).length} ${t}`).join(', ')}`);
 // refresh.bin (user 2026-11-24): the refresh tiles (OTBM flag 0x20, lib/refresh.js), from --refresh-map or the map itself.
@@ -566,7 +570,7 @@ for (const sp of scriptedPassages) {
   if (!passages.some((p) => p[0] === n.name && p[7] === sp.to[0] && p[8] === sp.to[1] && p[9] === sp.to[2])) passages.push([n.name, sp.name, sp.price || 0, sp.level || 0, n.x, n.y, n.z, ...sp.to]);
 }
 // The icons shown on a route's climbs (slice 11, user): a spellbook for exani hur, a parcel for parcels (client ids).
-const climbIcons = { levitate: toClient(2175), parcels: toClient(2595) };
+const climbIcons = { levitate: toClient(2175), parcels: toClient(2595), pick: toClient(2553) }; // (pick: drawn on pick spots)
 for (const cid of Object.values(climbIcons)) if (cid && dat.items.has(cid)) usedItems.add(cid);
 fs.writeFileSync(path.join(OUT, 'links.json'), JSON.stringify({ kinds: LINK_KINDS, links: walk.links, passages, climbs, climbIcons, cutTools: CUT_TOOLS, cuts }));
 log(`Passages: ${passages.length} (${new Set(passages.map((p) => p[0])).size} NPCs), of which ${passages.filter((p) => p[3]).length} need a level`);
