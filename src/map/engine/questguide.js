@@ -240,6 +240,9 @@ export function bringList(world, guide, segId, paths = [], showHidden = false) {
     for (const e of p) {
       if (e[3] === 'rope') put(`i${ROPE}`, { id: ROPE, count: 1, why: 'a rope spot on the way' });
       if (e[3] === 'dig') put(`i${SHOVEL}`, { id: SHOVEL, count: 1, why: 'a hole to dig on the way' });
+      // Wheat and jungle grass in the way (cut by the converter, router path entry 7).
+      const cutId = e[7] && itemByName(world, e[7]);
+      if (cutId) put(`i${cutId}`, { id: cutId, count: 1, why: e[7] === 'scythe' ? 'wheat to cut on the way' : 'jungle grass to cut on the way' });
       if (e[3] === 'npc' && e[6]) gold += e[6][2] || 0;
       const d = world.doorAt?.get(`${e[0]},${e[1]},${e[2]}`);
       if (d) put(d.key ? `k${d.key}` : `d${d.p.join(',')}`, { id: d.keyId || 2970, count: 1, label: d.key ? `key ${d.key}` : 'key (number not known)', why: 'a locked door on the way' });

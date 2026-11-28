@@ -57,6 +57,18 @@ export function routeTime(path, speed) {
   return t;
 }
 
+// The tools a path needs, in this order: rope (rope spots), shovel (holes to dig), scythe (wheat), machete (jungle grass).
+export const ROUTE_TOOLS = ['rope', 'shovel', 'scythe', 'machete'];
+export function routeTools(path) {
+  const need = new Set();
+  for (const e of path) {
+    if (e[3] === 'rope') need.add('rope');
+    else if (e[3] === 'dig') need.add('shovel');
+    if (e[7]) need.add(e[7]);
+  }
+  return ROUTE_TOOLS.filter((t) => need.has(t));
+}
+
 // The route in legs, for the panel: walking parts and passages, in order.
 // [{ kind: 'walk', from, to, steps, floors (floor changes), teleports, levitate, parcels (climbs), time }
 //  | { kind: 'npc', npc, dest, price, from, to, time }]   (from/to: [x, y, z])
@@ -191,6 +203,9 @@ export function routerMain() {
       mark(d);
       passages.push({ p, d });
     }
+    // Tiles you cut a way through first (wheat, jungle grass): tile -> the tool ('scythe', 'machete').
+    const cutAt = new Map();
+    for (const [x, y, z, k] of linksJson.cuts || []) { const t = tileIndex(x, y, z); if (t >= 0) cutAt.set(t, linksJson.cutTools[k]); }
     // Locked doors by tile: [key number (0 = unknown), x, y, z].
     const lockedAt = new Map();
     for (const [x, y, z, , , num] of doors) { const t = tileIndex(x, y, z); if (t >= 0) { lockedAt.set(t, [num, x, y, z]); flags[t] |= 4; } }
@@ -198,7 +213,7 @@ export function routerMain() {
     const rank = new Uint32Array(words);
     let M = 0;
     for (let w = 0; w < words; w++) { rank[w] = M; M += popcnt(mask[w]); }
-    Object.assign(W, { flags, stepLinks, useLinks, climbLinks, mask, rank, M, teleports, passages, lockedAt });
+    Object.assign(W, { flags, stepLinks, useLinks, climbLinks, mask, rank, M, teleports, passages, lockedAt, cutAt });
     const X = new Uint16Array(M), Y = new Uint16Array(M), Z = new Uint8Array(M);
     for (let w = 0; w < words; w++) {
       let m = mask[w];
@@ -417,7 +432,8 @@ export function routerMain() {
     return { error: 'No route found: these two places are not connected.' };
   }
 
-  // The path to compact tile k: [[x, y, z, how, ground, ground2, passage]], start first (see routeTime).
+  // The path to compact tile k: [[x, y, z, how, ground, ground2, passage, cut]], start first (see routeTime).
+  // cut: the tool to cut a way through that tile first ('scythe', 'machete'), else left out.
   function pathTo(k, passages) {
     const { X, Y, Z, prev, how, via, viaHow, pas, bytes } = W;
     const groundAt = (c) => bytes[tileIndex(X[c], Y[c], Z[c])] * 2 || 100;
@@ -432,7 +448,8 @@ export function routerMain() {
       else if (hw === H.teleport) ground = groundAt(via[c]);
       else if (hw === H.dig) { ground = groundAt(via[c]); ground2 = groundAt(c); }
       else if (hw !== H.npc) ground = groundAt(c); // ladder, grate, rope, well
-      path.push([X[c], Y[c], Z[c], HOW[hw], ground, ground2, p]);
+      const cut = W.cutAt.get(tileIndex(X[c], Y[c], Z[c]));
+      path.push(cut ? [X[c], Y[c], Z[c], HOW[hw], ground, ground2, p, cut] : [X[c], Y[c], Z[c], HOW[hw], ground, ground2, p]);
       // The floor change's tile, between the tile before and where you land (unless you stand on it already).
       if (via[c] >= 0 && via[c] !== prev[c]) path.push([X[via[c]], Y[via[c]], Z[via[c]], VIA[viaHow[c]]]);
     }

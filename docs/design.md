@@ -486,6 +486,14 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Tools a route needs: wheat, jungle grass (built 2026-11-28, after the live feedback)
+- **Asked (user):** "there's also something called jungle grass and maybe tall grass that works the same way but requires a machete. wheat requires a scythe, it would be nice to show when a route requires an item what item it needs, so shovel, rope, scythe, machete."
+- **Jungle grass** goes through like wheat: the blocking grass from TVP `global.lua` `jungleGrass` (server ids 2782, 3985; the machete turns them into cut grass) no longer blocks. **Tall grass:** no item has that name in TVP `items.xml`, so nothing extra; if players mean another item, its id goes in the same rule (`tools/lib/walk.js`).
+- **Wheat** stays as before: ripe wheat (2739, the only wheat that blocks) needs a scythe; growing wheat and stubble never blocked. Map counts: 7.1 ~1550 wheat, ~2400 jungle grass; 7.2 ~1640 / ~2510.
+- **Which tool:** walk rule `cut` ('scythe' / 'machete'). The converter lists those walkable tiles in `links.json` `cuts: [[x, y, z, tool]]` with `cutTools`; the router puts the tool on the path entry (8th value); `routeTools(path)` -> rope (rope spot used), shovel (hole dug), scythe, machete, in that order.
+- **Shown:** the Route panel says "Bring: rope, shovel, scythe" under the time. A quest's bring list adds the scythe / machete with the rope and shovel it already added from the route ("wheat / jungle grass to cut on the way").
+- Needs a reconvert of every map-data folder (done for both).
+
 ### Slice 14a: editors mark locked doors "Not locked" (built 2026-11-22)
 - **Choices (user, 2026-11-22):** the marks live in **Supabase** (works on Ryndean's site, everyone's routes use them), they cover **any tile** (14a doors, 14b blocked tiles) and they are **per map version** (this door is already a normal door on the 7.2 map).
 - **Table `map_tile_fixes`** (database step 15, `supabase/migrations/0015_map_tile_fixes.sql`): `map`, `x`, `y`, `z`, `kind` ('passable'), who and when. Everyone reads it, only the editors (`map_is_editor()`) add and remove marks. One mark per tile per map.

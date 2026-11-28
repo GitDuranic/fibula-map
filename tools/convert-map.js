@@ -255,19 +255,27 @@ const walk = buildWalk({ tileAt, rules: walkRuleMap });
 const walkBytes = [];
 const speeds = new Map();
 const walkTiles = []; // [x, y, z] of every walkable tile, for the climb spots
+// Walkable tiles you first cut a way through (wheat: scythe, jungle grass: machete): [x, y, z, tool index in CUT_TOOLS].
+const CUT_TOOLS = ['scythe', 'machete'];
+const cuts = [];
 for (let z = 0; z < 16; z++) {
   for (const [cx, cy] of chunkIndex[z] || []) {
     const buf = new Uint8Array(CHUNK * CHUNK);
     for (const [i, items] of floors[z].get(`${cx},${cy}`)) {
       const x = cx * CHUNK + (i % CHUNK), y = cy * CHUNK + Math.floor(i / CHUNK);
       const sp = walk.speedAt(x, y, z);
-      if (sp) { buf[i] = Math.max(1, Math.min(255, Math.round(sp / 2))); speeds.set(sp, (speeds.get(sp) || 0) + 1); walkTiles.push([x, y, z]); }
+      if (sp) {
+        buf[i] = Math.max(1, Math.min(255, Math.round(sp / 2))); speeds.set(sp, (speeds.get(sp) || 0) + 1); walkTiles.push([x, y, z]);
+        const cut = walk.cutAt(x, y, z);
+        if (cut) cuts.push([x, y, z, CUT_TOOLS.indexOf(cut)]);
+      }
       walk.visitTile(x, y, z, items);
     }
     walkBytes.push(buf);
   }
 }
 fs.writeFileSync(path.join(OUT, 'walk.bin'), Buffer.concat(walkBytes.map((b) => Buffer.from(b))));
+log(`Cut-through tiles: ${CUT_TOOLS.map((t, k) => `${cuts.filter((e) => e[3] === k).length} ${t}`).join(', ')}`);
 // refresh.bin (user 2026-11-24): the refresh tiles (OTBM flag 0x20, lib/refresh.js), from --refresh-map or the map itself.
 // A map without them can borrow another version's with --refresh-map (the old converted 7.1 map borrowed 7.2's, user's
 // choice); map.json "refreshBorrowed" then tells the Settings note.
@@ -560,7 +568,7 @@ for (const sp of scriptedPassages) {
 // The icons shown on a route's climbs (slice 11, user): a spellbook for exani hur, a parcel for parcels (client ids).
 const climbIcons = { levitate: toClient(2175), parcels: toClient(2595) };
 for (const cid of Object.values(climbIcons)) if (cid && dat.items.has(cid)) usedItems.add(cid);
-fs.writeFileSync(path.join(OUT, 'links.json'), JSON.stringify({ kinds: LINK_KINDS, links: walk.links, passages, climbs, climbIcons }));
+fs.writeFileSync(path.join(OUT, 'links.json'), JSON.stringify({ kinds: LINK_KINDS, links: walk.links, passages, climbs, climbIcons, cutTools: CUT_TOOLS, cuts }));
 log(`Passages: ${passages.length} (${new Set(passages.map((p) => p[0])).size} NPCs), of which ${passages.filter((p) => p[3]).length} need a level`);
 
 // ---------- monsters ----------

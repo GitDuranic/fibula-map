@@ -1,6 +1,6 @@
 // The route panel in the side panel: From / To fields (using the search) and the route found.
 import React, { useState } from 'react';
-import { routeTime, routeLegs, LEVITATE_MANA, CLIMB_SPELL, CLIMB_PARCELS } from './engine/router.js';
+import { routeTime, routeLegs, LEVITATE_MANA, routeTools, CLIMB_SPELL, CLIMB_PARCELS } from './engine/router.js';
 
 // The character's speed (the client's speed value), from the TVP server (see the design doc, run times):
 // base = 70 + (level - 1); haste adds base * 30 / 100, strong haste base * 70 / 100 (whole numbers);
@@ -101,6 +101,7 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
   const legs = r ? routeLegs(r.path, speed) : [];
   const levitates = r ? r.path.filter((e) => e[3] === 'levitate').length : 0;
   const parcelClimbs = r ? r.path.filter((e) => e[3] === 'parcels').length : 0;
+  const tools = r ? routeTools(r.path) : [];
   return (
     <div className="tm-panel tm-route">
       <div className="tm-window-title">
@@ -165,6 +166,7 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
           {!route.busy && r && (
             <>
               <div className="tm-route-time">{fmtTime(time)}{r.gold ? `, ${r.gold} gp` : ''}</div>
+              {tools.length > 0 && <div className="tm-route-tools">Bring: {tools.join(', ')}</div>}
               {spell && <div>{spell.name}: {plural(casts, 'cast')}, {casts * spell.mana} mana</div>}
               {levitates > 0 && <div>Exani hur: {plural(levitates, 'cast')}, {levitates * LEVITATE_MANA} mana</div>}
               {parcelClimbs > 0 && <div>Parcels: 3 each time, {3 * parcelClimbs} in all (they stay behind)</div>}

@@ -22,6 +22,8 @@ export function walkRules({ dataDir, itemInfo, dat }) {
     'closedHouseDoors', 'openQuestDoors', 'closedQuestDoors', 'openLevelDoors', 'closedLevelDoors'].flatMap((t) => luaTable(global, t)));
   const ropeSpots = new Set(luaTable(global, 'ropeSpots'));
   const digSpots = new Set(luaTable(global, 'holes'));
+  // Jungle grass is cut away with a machete (global.lua jungleGrass: the keys are the grass that blocks).
+  const machete = new Set([...global.matchAll(/jungleGrass\s*=\s*\{([^}]*)\}/g)].flatMap((m) => [...m[1].matchAll(/\[(\d+)\]/g)].map((x) => +x[1])));
   const rules = new Map();
   for (const [cid, t] of dat.items) {
     const sid = itemInfo.toServer.get(cid);
@@ -38,14 +40,16 @@ export function walkRules({ dataDir, itemInfo, dat }) {
     else if (/(^| )well$/.test(itemInfo.server.get(sid)?.name || '')) use = 'well';
     const door = doors.has(sid);
     // items.otb flag 1 = blocks movement ("block solid"). Doors count as open (user: ignore doors).
-    // Wheat is cut with a scythe, so it doesn't block either (user 2026-11-22, Dragon Corpse Quest).
-    const cut = (itemInfo.server.get(sid)?.name || '') === 'wheat';
+    // Wheat is cut with a scythe, so it doesn't block either (user 2026-11-22, Dragon Corpse Quest); jungle grass the
+    // same with a machete (user 2026-11-28). cut: the tool the route needs there (shown with the route).
+    const name = itemInfo.server.get(sid)?.name || '';
+    const cut = !(flags & 1) || door ? null : name === 'wheat' ? 'scythe' : machete.has(sid) ? 'machete' : null;
     const block = !!(flags & 1) && !door && !cut;
     // For climbing (tools/lib/climb.js): items.otb flag 1<<3 = has height (parcels, boxes, ...), 1<<6 = moveable.
     const height = !!(flags & 8), moveable = !!(flags & 64);
-    if (block || door || change || use || height || t.flags.GROUND !== undefined) rules.set(cid, { block, moveable, height, door, change, use, ground: t.flags.GROUND });
+    if (block || door || change || use || height || cut || t.flags.GROUND !== undefined) rules.set(cid, { block, moveable, height, door, change, use, cut, ground: t.flags.GROUND });
   }
-  return { rules, counts: { doors: doors.size, ropeSpots: ropeSpots.size, digSpots: digSpots.size } };
+  return { rules, counts: { doors: doors.size, ropeSpots: ropeSpots.size, digSpots: digSpots.size, machete: machete.size } };
 }
 
 // Builds the walk grid and floor links from the map.
@@ -137,5 +141,12 @@ export function buildWalk({ tileAt, rules }) {
       if (below && ids(below).some((id) => rules.get(id)?.use === 'ladder')) addLink(x, y, z, [x, y, z + 1], 'well');
     }
   };
-  return { speedAt, links, visitTile, skipped: () => skipped };
+  // The tool to cut a way through this tile (scythe, machete), or null.
+  const cutAt = (x, y, z) => {
+    const items = tileAt(x, y, z);
+    if (!items) return null;
+    for (const id of ids(items)) { const c = rules.get(id)?.cut; if (c) return c; }
+    return null;
+  };
+  return { speedAt, cutAt, links, visitTile, skipped: () => skipped };
 }
