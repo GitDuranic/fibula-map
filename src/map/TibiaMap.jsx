@@ -39,6 +39,8 @@ const drawCell = (ctx, img, x, y, n) => {
 const REFRESH_RGBA = [230, 0, 255, 85]; // the refresh tiles' tint (Settings): magenta (orange hid among the roofs), a third opaque
 // About this many tiles: two significant digits (12,345 -> 12,000).
 const roundTiles = (n) => { const p = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1); return (Math.round(n / p) * p).toLocaleString('en'); };
+// Pressure plates (slice 18): the way with other players on the plates is offered when it saves at least this much.
+const OFFER_MS = 5000;
 const SPRITES_FROM = 16; // below this: only the pre-drawn overview images (live drawing is too slow that far out)
 // A sprite chunk canvas fades in over this long the first time it's drawn (WeakMap: canvas -> first shown).
 const CHUNK_FADE_MS = 250;
@@ -1984,21 +1986,36 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const updateRoute = useCallback((change, keepView = false) => {
     setRoute((old) => {
       const r = { ...old, ...change, open: true };
+      // Pressure plates (slice 18): helpers = the other players this route may use (asked in a box, for this route
+      // only); maxHelpers = the most it may still offer (a No lowers it). A new start or destination asks again.
+      if ('from' in change || 'to' in change) { r.helpers = 0; r.maxHelpers = 2; }
+      r.helpers ??= 0; r.maxHelpers ??= 2; r.offer = null;
       routePath.current = null;
       if (r.from && r.to) {
         const seq = ++routeSeq.current;
         r.busy = true; r.result = null;
         router.current ||= createRouter(dataUrl);
         const speed = speedOf(charRef.current); // the time shown is worked out again when the settings change
-        const args = [r.from.pos, r.to.pos, speed, Number(charRef.current.level) || 1, routeDoors(), climbOf(charRef.current)];
+        const args = [r.from.pos, r.to.pos, speed, Number(charRef.current.level) || 1, routeDoors(), climbOf(charRef.current), r.helpers];
         r.cheapBusy = false;
         // The fastest route first, shown as soon as it's found; then, when it costs gold, the cheapest is searched
         // and added when it's cheaper. A newer request stops that search in the worker.
-        router.current.route(...args).then((res) => {
+        router.current.route(...args).then(async (res) => {
           if (seq !== routeSeq.current) return; // a newer request
+          // With more helpers (slice 18): offered when it's at least OFFER_MS faster, or the only way.
+          let offer = null;
+          if (r.helpers < r.maxHelpers) {
+            const more = await router.current.route(...args.slice(0, 6), r.maxHelpers);
+            if (seq !== routeSeq.current) return;
+            const m = more.routes?.[0], need = m ? Math.max(0, ...m.plates.map((p) => p.helpers)) : 0;
+            if (need > r.helpers) {
+              const t0 = res.routes ? routeTime(res.routes[0].path, speed) : null, t1 = routeTime(m.path, speed);
+              if (t0 == null || t0 - t1 >= OFFER_MS) offer = { helpers: need, plates: m.plates.filter((p) => p.helpers > r.helpers), saves: t0 == null ? null : t0 - t1 };
+            }
+          }
           const path = res.routes?.[0].path || null;
           routePath.current = path;
-          setRoute((cur) => ({ ...cur, busy: false, cheapBusy: !!res.cheaper, result: res, pick: 0 }));
+          setRoute((cur) => ({ ...cur, busy: false, cheapBusy: !!res.cheaper, result: res, pick: 0, offer }));
           if (path && !keepView) showRoute(path); else redraw();
           if (!res.cheaper) return;
           router.current.cheapest(...args).then((c) => {
@@ -2027,6 +2044,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     router.current?.terminate();
     router.current = null;
   }, [dataUrl]);
+  // The pressure plate box (slice 18): Yes searches again with those helpers, No offers fewer (or none).
+  const answerOffer = (yes) => {
+    const o = route.offer;
+    if (!o) return;
+    updateRoute(yes ? { helpers: o.helpers } : { maxHelpers: o.helpers - 1 }, !!routePath.current);
+  };
   // Shows the fastest or the cheapest route.
   const pickRoute = (i) => {
     const path = route.result?.routes?.[i]?.path;
@@ -2114,13 +2137,16 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const key = legKey(l), c = charRef.current;
     legBusy.current = true;
     router.current ||= createRouter(dataUrl);
-    const tryFrom = ([from, ...more]) => router.current.route(from, l.to, speedOf(c), Number(c.level) || 1, legDoors(l), climbOf(c))
+    // No way without other players: then with up to two on pressure plates (slice 18); the step says who stands where.
+    const ask = (from, helpers) => router.current.route(from, l.to, speedOf(c), Number(c.level) || 1, legDoors(l), climbOf(c), helpers);
+    const tryFrom = ([from, ...more]) => ask(from, 0)
+      .then((res) => (res.routes ? res : ask(from, 2).then((r2) => (r2.routes ? r2 : res))))
       .then((res) => (res.routes || !more.length ? res : tryFrom(more)));
     tryFrom(l.starts).then((res) => {
       legBusy.current = false;
       // The worker was stopped mid-search: not a real answer, so don't keep it; search again with a new worker.
       if (res.stopped) { setLegRetry((n) => n + 1); return; }
-      setLegRes((all) => ({ ...all, [key]: res.routes ? { path: res.routes[0].path } : { error: res.error || 'No route found.', locked: res.locked } }));
+      setLegRes((all) => ({ ...all, [key]: res.routes ? { path: res.routes[0].path, plates: res.routes[0].plates } : { error: res.error || 'No route found.', locked: res.locked } }));
     });
   }, [questLegs, legRes, legBase, route.busy, route.cheapBusy, dataUrl, legRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   // For draw(): the whole segment's legs, one after another, are drawn as the route (floor-change markers, boat arcs,
@@ -2144,7 +2170,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     let total = 0, all = true;
     for (const l of questLegs.legs) {
       const r = legRes[legKey(l)];
-      byStep[l.step.id] = !r ? { busy: true } : r.path ? { time: routeTime(r.path, speedNow), show: () => showRoute(r.path) } : { error: r.error, locked: r.locked };
+      byStep[l.step.id] = !r ? { busy: true } : r.path ? { time: routeTime(r.path, speedNow), show: () => showRoute(r.path), plates: r.plates } : { error: r.error, locked: r.locked };
       if (r?.path) total += byStep[l.step.id].time; else all = false;
     }
     const paths = questLegs.legs.map((l) => legRes[legKey(l)]?.path).filter(Boolean);
@@ -2784,7 +2810,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
             onFrom={(pt) => updateRoute({ from: pt })} onTo={(pt) => updateRoute({ to: pt })}
             onSwap={() => updateRoute({ from: route.to, to: route.from })}
             onShow={() => showRoute(route.result?.routes?.[route.pick]?.path)} onPick={pickRoute}
-            onClose={clearRoute} doorsAll={doors.all} onDoorsAll={(all) => setDoors({ ...doors, all })}
+            onClose={clearRoute} doorsAll={doors.all} onDoorsAll={(all) => setDoors({ ...doors, all })} onOffer={answerOffer}
           />
         )}
         {mon && world && (

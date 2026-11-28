@@ -81,6 +81,10 @@ export const fmtTime = (ms) => {
 };
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Pressure plates that need other players (slice 18): who stands where, e.g. "a friend on the plate at 32468, 32119, 14
+// (Mintwallin sewers)" or "two friends on the plates at ... and ... (Demon Helmet)".
+export const plateText = (p) => `${p.helpers === 2 ? 'two friends' : 'a friend'} on the plate${p.plates.length > 1 ? 's' : ''} at ${p.plates.map((q) => q.join(', ')).join(' and ')} (${p.n})`;
 const gp = (n) => (n ? `${n} gp` : 'free');
 
 // One leg of the route: a walk, or a passage with an NPC.
@@ -91,7 +95,9 @@ function legText(l) {
   return <>Walk {plural(l.steps, 'step')}{extra.length ? `, ${extra.join(', ')}` : ''} ({fmtTime(l.time)})</>;
 }
 
-export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll }) {
+// route.offer (slice 18): a way through pressure plates that needs other players, faster than the route shown or the
+// only one: { helpers, plates, saves (ms) | null (the only way) }; onOffer(yes) answers the box (for this route only).
+export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll, onOffer }) {
   const routes = route.result?.routes || [];
   const r = routes[route.pick] || routes[0];
   const speed = speedOf(char);
@@ -143,7 +149,20 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
         </div>
         <div className="tm-route-result">
           {route.busy && 'Finding the way...'}
-          {!route.busy && route.result?.error && <span className="tm-error">{route.result.error}</span>}
+          {!route.busy && route.result?.error && !route.offer && <span className="tm-error">{route.result.error}</span>}
+          {!route.busy && route.offer && (
+            <div className="tm-route-ask">
+              <div>
+                {route.offer.saves == null ? 'The only way here needs ' : `${fmtTime(route.offer.saves)} faster with `}
+                {route.offer.plates.map(plateText).join(', and ')}.
+              </div>
+              <div>Do you have {route.offer.helpers === 2 ? 'two players' : 'a second player'} to stand there?</div>
+              <div className="tm-route-actions">
+                <button type="button" className="tm-btn" onClick={() => onOffer(true)}>Yes</button>
+                <button type="button" className="tm-btn" onClick={() => onOffer(false)}>No</button>
+              </div>
+            </div>
+          )}
           {!route.busy && route.result?.locked && (
             <div className="tm-route-locked">
               Locked doors are in the way: {route.result.locked.map((d) => (d.key ? `key ${d.key}` : `a door at ${d.p.join(', ')} (key unknown)`)).join(', ')}.
@@ -170,6 +189,7 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
               {spell && <div>{spell.name}: {plural(casts, 'cast')}, {casts * spell.mana} mana</div>}
               {levitates > 0 && <div>Exani hur: {plural(levitates, 'cast')}, {levitates * LEVITATE_MANA} mana</div>}
               {parcelClimbs > 0 && <div>Parcels: 3 each time, {3 * parcelClimbs} in all (they stay behind)</div>}
+              {r.plates?.map((p, i) => <div key={i} className="tm-route-plate">Needs {plateText(p)}</div>)}
               <ol className="tm-route-legs">
                 {legs.map((l, i) => <li key={i} className={l.kind === 'npc' ? 'tm-leg-npc' : undefined}>{legText(l)}</li>)}
               </ol>
