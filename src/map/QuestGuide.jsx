@@ -9,6 +9,7 @@ import DialogBuilder, { DialogView } from './DialogBuilder.jsx';
 import { ItemPicker } from './QuestWindow.jsx';
 import { KINDS, CHEST_ICON, KEY_ICON, keyDoor, stepPos, stepTitle, currentIndex, bringList } from './engine/questguide.js';
 import { fmtTime } from './RoutePanel.jsx';
+import { charKey } from './engine/chars.js';
 
 // An NPC's outfit, fitted into a 32x32 slot like an item icon (13f-0b).
 function NpcIcon({ world, npc }) {
@@ -63,7 +64,7 @@ function stepCard(world, t) {
 // hidden ones again. paths: the segment's route (for keys, rope, shovel and fares), when known.
 const PACKED_KEY = 'tm-bring-packed';
 function BringBox({ world, guide, seg, paths, ed, onErr }) {
-  const [packed, setPackedState] = useState(() => { try { return JSON.parse(localStorage.getItem(PACKED_KEY)) || {}; } catch { return {}; } });
+  const [packed, setPackedState] = useState(() => { try { return JSON.parse(localStorage.getItem(charKey(PACKED_KEY))) || {}; } catch { return {}; } });
   const [showHidden, setShowHidden] = useState(false);
   const list = bringList(world, guide, seg.id, paths || [], !!ed && showHidden);
   const hiddenCount = ed ? bringList(world, guide, seg.id, paths || [], true).filter((e) => e.hidden).length : 0;
@@ -72,7 +73,7 @@ function BringBox({ world, guide, seg, paths, ed, onErr }) {
     const next = { ...packed, [seg.id]: mine.includes(key) ? mine.filter((k) => k !== key) : [...mine, key] };
     if (!next[seg.id].length) delete next[seg.id];
     setPackedState(next);
-    try { localStorage.setItem(PACKED_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    try { localStorage.setItem(charKey(PACKED_KEY), JSON.stringify(next)); } catch { /* private mode */ }
   };
   const canEdit = ed && seg.bring !== undefined; // database step 8 run (0008_map_quest_bring.sql)
   const b = seg.bring || {};

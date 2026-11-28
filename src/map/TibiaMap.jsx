@@ -17,6 +17,7 @@ import { fetchHouseRenters } from './engine/houserenters.js';
 import { drawText, textWidth } from './engine/text.js';
 import { exivaAnswer, exivaOverlap, exivaStops, exivaSuggest, exivaGrid, exivaLand, exivaRides, EXIVA_DIRS, EXIVA_DISTANCES } from './engine/exiva.js';
 import { questDbConfig, questsDone, saveQuestsDone, questDoneKey } from './engine/questdb.js';
+import * as chars from './engine/chars.js';
 import { restoreLoginHash, watchLogin, isEditor, logIn, logOut, saveQuest, deleteQuest } from './engine/questauth.js';
 import * as qg from './engine/questguide.js';
 import './tibia-map.css';
@@ -650,6 +651,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   });
   const [done, setDoneState] = useState(questsDone); // quests ticked Done (user 2026-11-24), kept in the browser
   const toggleDone = (q) => setDoneState((s) => { const n = new Set(s), k = questDoneKey(q); if (n.has(k)) n.delete(k); else n.add(k); saveQuestsDone(n); return n; });
+  // Character profiles (user 2026-11-28): each keeps its own done quests, step progress and bring list.
+  // charDo(fn, ...args): one of engine/chars.js's changes, then everything read again for the current profile.
+  const [charList, setCharList] = useState(chars.readChars);
+  const charDo = (fn, ...args) => { setCharList(fn(...args)); setDoneState(questsDone()); setProgressState({}); redraw(); };
   // The quest database's settings, and the editors' Discord login (13c): { user, editor } (editor: may edit quests).
   const dbCfg = useMemo(() => questDbConfig({ url: supabaseUrl, key: supabaseKey }), [supabaseUrl, supabaseKey]);
   const [login, setLogin] = useState({ user: null, editor: false });
@@ -2529,11 +2534,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           {world && ready && !questSel && (
             <QuestList
               world={world} selected={questSel?.quest} done={done} onPick={goToQuest} onClose={closeQuests}
+              chars={charList} onCharPick={(id) => charDo(chars.setCurrentChar, id)} onCharAdd={() => charDo(chars.addChar)}
+              onCharRename={(id, name) => charDo(chars.renameChar, id, name)} onCharDelete={(id) => charDo(chars.deleteChar, id)}
               login={dbCfg ? login : null} onLogIn={() => logIn(dbCfg)} onLogOut={() => logOut(dbCfg)}
             />
           )}
           {questSel && world && (
             <QuestWindow
+              key={charList.cur} charName={charList.list.length > 1 ? charList.list.find((x) => x.id === charList.cur)?.name : null}
               world={world} chest={questSel} isDone={done.has(questDoneKey(questSel.quest))} onDone={() => toggleDone(questSel.quest)}
               onSave={login.editor ? saveDbQuest : null} onDelete={login.editor ? deleteDbQuest : null}
               guide={dbCfg && questSel.quest.db ? {

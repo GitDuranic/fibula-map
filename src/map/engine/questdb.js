@@ -5,6 +5,7 @@
 // house planner on Ryndean's site), or else from Vite's VITE_SUPABASE_URL / _ANON_KEY (the local test server).
 // Other bundlers don't have import.meta.env, so that's read defensively. Without settings: no database, and the
 // map shows the quest list the converter wrote (quests.json).
+import { charKey } from './chars.js';
 
 let env = {};
 try { env = import.meta.env ?? {}; } catch { /* not built with Vite */ }
@@ -24,12 +25,12 @@ export async function fetchQuests(cfg) {
 }
 
 // Quests you've done (user 2026-11-24, replaces "I'm on this quest"), kept in this browser: a list of quest keys
-// (questDoneKey: the database id, else the name).
+// (questDoneKey: the database id, else the name). Per character profile (engine/chars.js, user 2026-11-28).
 const DONE_KEY = 'tm-quests-done';
 export const questDoneKey = (q) => (q.db ? `id:${q.db.id}` : q.n);
 export function questsDone() {
-  try { localStorage.removeItem('tm-on-quest'); return new Set(JSON.parse(localStorage.getItem(DONE_KEY) || '[]')); } catch { return new Set(); }
+  try { localStorage.removeItem('tm-on-quest'); return new Set(JSON.parse(localStorage.getItem(charKey(DONE_KEY)) || '[]')); } catch { return new Set(); }
 }
 export function saveQuestsDone(set) {
-  try { localStorage.setItem(DONE_KEY, JSON.stringify([...set])); } catch { /* private mode */ }
+  try { localStorage.setItem(charKey(DONE_KEY), JSON.stringify([...set])); } catch { /* private mode */ }
 }

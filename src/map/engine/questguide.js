@@ -4,6 +4,7 @@
 // guide: { questId, segments: [{ id, sort, name, steps: [step] }], steps: [step] (all, in order) }
 // step:  { id, segment_id, sort, kind, text, x, y, z, npc, monster, items: [[id, count]], any_group, checked, source }
 import { dbClient } from './questauth.js';
+import { charKey } from './chars.js';
 
 export const KINDS = { talk: 'Talk', go: 'Go', get: 'Get', kill: 'Kill', key: 'Key', reward: 'Reward', note: 'Note' };
 // The key icon for a door whose key isn't known (as the bring list).
@@ -129,10 +130,10 @@ export async function moveStep(cfg, guide, id, segId, beforeId) {
 }
 
 // ---------- where each player is (kept in this browser) ----------
-// { [quest id]: id of the step you're on (null/missing: the first; 'done': all done) }
+// { [quest id]: id of the step you're on (null/missing: the first; 'done': all done) }, per character profile.
 const PROGRESS_KEY = 'tm-quest-progress';
 function readProgress() {
-  try { return JSON.parse(localStorage.getItem(PROGRESS_KEY)) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(charKey(PROGRESS_KEY))) || {}; } catch { return {}; }
 }
 export function progressOf(questId) {
   return readProgress()[questId] ?? null;
@@ -140,7 +141,7 @@ export function progressOf(questId) {
 export function setProgress(questId, stepId) {
   const all = readProgress();
   if (stepId == null) delete all[questId]; else all[questId] = stepId;
-  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch { /* private mode */ }
+  try { localStorage.setItem(charKey(PROGRESS_KEY), JSON.stringify(all)); } catch { /* private mode */ }
 }
 // The index (in guide.steps) of the step you're on: steps before it are done; steps.length = all done.
 export function currentIndex(guide, at) {

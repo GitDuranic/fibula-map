@@ -486,6 +486,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Done at the bottom too, and character profiles (built 2026-11-28, after the live feedback)
+- **Asked (user):** "the done button for quests is at the top, it would be better to have it at the bottom (When you finish a quest, atleast aswell as at the top). Also, people play multiple characters, so it would be nice to have the possibility to add more character profiles for this "quest log", so you can keep track of your done quests per character, in local storage. It should be possible to name those profiles their character name."
+- **Done button:** kept at the top and added again under the guide (only when the quest has a guide; without one the top is right there).
+- **Profiles** (`src/map/engine/chars.js`, localStorage `tm-chars` = { list: [{ id, name }], cur }): a row at the top of the quest list: dropdown of characters, **Rename**, **New** (opens the name field at once; empty keeps "Character N"), **×** (only with 2+ profiles, asks "Delete <name> and its ticks?" inline). Names up to 30 characters.
+- **Per profile:** done quests, where you are in each guide (step ticks) and the packed bring list: the same keys with `:<id>`. The first profile `c1` keeps the plain keys, so ticks made before profiles stay with "Character 1" (no move needed). Deleting `c1` moves the next profile's data onto the plain keys. Shared by all profiles: copied dialog lines, dialog mode, panel open.
+- With 2+ profiles the Done buttons say whose they are: "Done (Knightname)".
+
 ### Tools a route needs: wheat, jungle grass (built 2026-11-28, after the live feedback)
 - **Asked (user):** "there's also something called jungle grass and maybe tall grass that works the same way but requires a machete. wheat requires a scythe, it would be nice to show when a route requires an item what item it needs, so shovel, rope, scythe, machete."
 - **Jungle grass** goes through like wheat: the blocking grass from TVP `global.lua` `jungleGrass` (server ids 2782, 3985; the machete turns them into cut grass) no longer blocks. **Tall grass:** no item has that name in TVP `items.xml`, so nothing extra; if players mean another item, its id goes in the same rule (`tools/lib/walk.js`).

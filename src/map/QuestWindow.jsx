@@ -146,13 +146,19 @@ function QuestEdit({ world, row, onSave, onDone, onDelete, hasSteps, steps }) {
 // deletes it with its guide.
 // guide: the props for QuestGuide (13d) when this quest has a database row, else null.
 // onBack: back to the quest list (the quest panel shows the list OR a quest, 13f-0b).
-export default function QuestWindow({ world, chest, onItem, onClose, onBack, isDone, onDone, onSave, onDelete, guide }) {
+// charName: the character profile the Done tick is kept for (only when there is more than one profile).
+export default function QuestWindow({ world, chest, onItem, onClose, onBack, isDone, onDone, onSave, onDelete, guide, charName }) {
   const [editing, setEditing] = useState(null); // the quest whose form is open (13c)
   const q = chest.quest;
   const d = q.db; // the quest database's row (13b), if there is one
   const level = d ? d.level : q.level, area = d ? d.area : q.area, version = d?.wiki_version || q.v;
   const info = [level ? `Level ${level}` : null, area || null, version ? `came in ${version}` : null].filter(Boolean).join(' · ');
   const rewards = d ? d.rewards : q.reward, wiki = d ? d.wiki_reward : q.wiki;
+  const doneButton = (
+    <button type="button" className={`tm-btn tm-quest-follow${isDone ? ' tm-pressed' : ''}`} onClick={onDone}
+      title={isDone ? 'Not done after all' : `Tick this quest off in the quest list${charName ? ` for ${charName}` : ''} (saved in this browser)`}
+    >{isDone ? 'Done ✓' : 'Done'}{charName ? ` (${charName})` : ''}</button>
+  );
   return (
     <div className="tm-panel tm-window tm-quest">
       <div className="tm-window-title">
@@ -180,14 +186,12 @@ export default function QuestWindow({ world, chest, onItem, onClose, onBack, isD
         )}
         {onSave && wiki && <div className="tm-muted" title="Only editors see this: TibiaWiki describes today's Tibia">TibiaWiki: {wiki}</div>}
         {d && d.status !== 'checked' && <div className="tm-quest-draft" title="Nobody has gone through this quest's guide yet: it may be wrong">Not checked yet</div>}
-        {q.listed && onDone && (
-          <button type="button" className={`tm-btn tm-quest-follow${isDone ? ' tm-pressed' : ''}`} onClick={onDone}
-            title={isDone ? 'Not done after all' : 'Tick this quest off in the quest list (saved in this browser)'}
-          >{isDone ? 'Done ✓' : 'Done'}</button>
-        )}
+        {q.listed && onDone && doneButton}
         {d?.notes && <div className="tm-quest-notes">{d.notes}</div>}
         {d && onSave && <button type="button" className="tm-btn tm-quest-follow" onClick={() => setEditing(q)} title="Change this quest (saved for everyone)">Edit</button>}
         {guide && <QuestGuide world={world} {...guide} />}
+        {/* Again at the bottom, where you are when you finish the quest (user 2026-11-28). */}
+        {guide && q.listed && onDone && doneButton}
         </>
         )}
       </div>
