@@ -1,8 +1,30 @@
 [
   {
-    "from": [32483, 31633, 9],
-    "to": [32483, 31633, 10],
+    "from": [
+      32483,
+      31633,
+      9
+    ],
+    "to": [
+      32483,
+      31633,
+      10
+    ],
     "kind": "step",
     "note": "Demona entrance: a hole the lever at 32528,31724,10 opens (TVP actions/map/carlin/demona_lever_entrance.lua); it stays open, so it counts as open"
+  },
+  {
+    "from": [
+      32278,
+      31903,
+      13
+    ],
+    "to": [
+      32266,
+      31849,
+      15
+    ],
+    "kind": "teleport",
+    "note": "Banshee Quest, the Hidden Seal: the blue flame (1397, aid 3098) sends you the first time into the small seal room (TVP movements/map/carlin/banshee_quest_ghost_seal.lua; after that it burns you and puts you back on 32277,31903,13). The room's forcefield leads back to the flame room (user 2026-11-29)"
   }
 ]
