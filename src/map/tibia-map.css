@@ -209,7 +209,9 @@
 .tm-route { flex-direction: column; gap: 0; padding: 0; flex: none; }
 .tm-route-body { padding: 4px; display: flex; flex-direction: column; gap: 4px; }
 .tm-route-field { display: flex; align-items: center; gap: 4px; }
-.tm-route-label { width: 28px; flex: none; }
+.tm-route-label { width: 30px; flex: none; white-space: nowrap; } /* nowrap: with the stop buttons "From" broke onto two lines (user 2026-11-29) */
+.tm-route-actions.tm-route-place-btns { flex-wrap: nowrap; } /* Add destination, Swap: under the places, one row */
+.tm-route-place-btns .tm-btn { flex: 1 1 auto; white-space: nowrap; }
 .tm-route-input { position: relative; flex: 1; min-width: 0; }
 .tm-results-float { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; }
 .tm-route-actions { display: flex; gap: 4px; justify-content: flex-end; }

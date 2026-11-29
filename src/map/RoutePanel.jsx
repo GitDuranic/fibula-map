@@ -159,6 +159,11 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
             onPick={(q) => { setAdding(false); onPoints([...pts, q]); }}
           />
         )}
+        {/* Under the places (user 2026-11-29: they were in a weird spot down by Show) */}
+        <div className="tm-route-actions tm-route-place-btns">
+          <button type="button" className="tm-btn" onClick={() => setAdding(true)} disabled={!canAdd || adding} title={`One more destination after To (up to ${MAX_STOPS + 1} in all)`}>Add destination</button>
+          <button type="button" className="tm-btn" onClick={onSwap} disabled={!route.from && !route.to} title="Reverse the route: start and destination (and the stops) swap">Swap</button>
+        </div>
         <div className="tm-route-char">
           <label className="tm-route-level">Level
             <input
@@ -186,8 +191,6 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
           <input type="checkbox" checked={doorsAll} onChange={(e) => onDoorsAll(e.target.checked)} /> Open all locked doors
         </label>
         <div className="tm-route-actions">
-          <button type="button" className="tm-btn" onClick={() => setAdding(true)} disabled={!canAdd || adding} title={`One more destination after To (up to ${MAX_STOPS + 1} in all)`}>+ Destination</button>
-          <button type="button" className="tm-btn" onClick={onSwap} disabled={!route.from && !route.to} title="Swap start and destination">Swap</button>
           <button type="button" className="tm-btn" onClick={onShow} disabled={!r} title="Show the whole route">Show</button>
         </div>
         <div className="tm-route-result">
