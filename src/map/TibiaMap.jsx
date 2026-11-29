@@ -2715,7 +2715,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                 })(),
                 ...(route.from || route.to ? [['Clear route', clearRoute]] : []),
                 // Exiva zones (user 2026-11-25): zoomed out so the "to the" squares and a bit of "far" fit.
-                ['Exiva here', () => startExiva(menu.tile)],
+                // With exivas on it adds one (user 2026-11-27: it looked like it started over; a friend's exiva is added the same way).
+                // One still waiting for its answer is moved, not added to (user 2026-11-27).
+                [exivas.some((r) => !r.ans) ? 'Move exiva here' : exivas.length ? 'Add exiva here' : 'Exiva here', () => startExiva(menu.tile)],
                 ...(exivas.length ? [['Clear exiva', clearExiva]] : []),
                 // Editors (14a): a locked door on the map that just opens is marked "Not locked" for everyone.
                 ...(login.editor && dbCfg && world?.allDoorAt?.has(menu.tile.join(','))
