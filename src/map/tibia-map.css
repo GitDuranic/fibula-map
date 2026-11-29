@@ -512,3 +512,4 @@
 .tm-review-del { flex: none; }
 .tm-review-body { overflow-wrap: anywhere; }
 .tm-review-date { font-size: 10px; }
+.tm-review-label { margin-top: 2px; color: #9a9a9a; } /* Name, Stars, Review above the fields (user 2026-11-29: make the name field clearer) */

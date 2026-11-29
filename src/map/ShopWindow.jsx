@@ -76,7 +76,9 @@ export default function ShopWindow({ shop, cfg, editor, onClose, onRoute, onRati
         {reviews && (
           <form className="tm-section tm-review-form" onSubmit={post}>
             <div className="tm-section-title">Write a review</div>
-            <input className="tm-input" value={name} maxLength={NAME_MAX} placeholder="Your name" aria-label="Your name" onChange={(e) => setName(e.target.value)} />
+            <label className="tm-review-label" htmlFor="tm-review-name">Name</label>
+            <input id="tm-review-name" className="tm-input" value={name} maxLength={NAME_MAX} placeholder="Your character name" onChange={(e) => setName(e.target.value)} />
+            <span className="tm-review-label">Stars</span>
             <div className="tm-star-pick" role="radiogroup" aria-label="Stars" onMouseLeave={() => setHoverStar(0)}>
               {[1, 2, 3, 4, 5].map((i) => (
                 <button key={i} type="button" role="radio" aria-checked={stars === i} aria-label={`${i} star${i > 1 ? 's' : ''}`}
@@ -84,7 +86,8 @@ export default function ShopWindow({ shop, cfg, editor, onClose, onRoute, onRati
                   onMouseEnter={() => setHoverStar(i)} onClick={() => setStars(i)}>★</button>
               ))}
             </div>
-            <textarea className="tm-input tm-review-text" value={text} maxLength={REVIEW_MAX} rows={3} placeholder="Your review" aria-label="Your review"
+            <label className="tm-review-label" htmlFor="tm-review-text">Review</label>
+            <textarea id="tm-review-text" className="tm-input tm-review-text" value={text} maxLength={REVIEW_MAX} rows={3} placeholder="What did you think of the shop?"
               onChange={(e) => setText(e.target.value)} />
             <div className="tm-review-foot">
               <span className="tm-muted">{text.length}/{REVIEW_MAX}</span>
