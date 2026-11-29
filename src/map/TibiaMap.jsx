@@ -16,6 +16,7 @@ import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.j
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
 import { shopsOn, isShopOwner } from './engine/shops.js';
+import { fetchReviews, rating } from './engine/shopreviews.js';
 import { drawText, textWidth } from './engine/text.js';
 import { exivaAnswer, exivaOverlap, exivaStops, exivaSuggest, exivaGrid, exivaLand, exivaRides, EXIVA_DIRS, EXIVA_DISTANCES } from './engine/exiva.js';
 import { questDbConfig, questsDone, saveQuestsDone, questDoneKey } from './engine/questdb.js';
@@ -193,8 +194,10 @@ function playerRect(po, f, ox, oy, s) {
 }
 
 // Shops (user 2026-11-29): the owners to draw for view v, as the house renters (from NAMES_FROM, only on the floor
-// you're on, not under a drawn roof), with their outfit's rect and the label's box (the shop's name, above them).
-// [{ sh, f, po, r, label: { x, y, w, h } }]; fs: the font scale.
+// you're on, not under a drawn roof), with their outfit's rect and the label's box above them: the shop's name and,
+// with reviews (21b), a gold star and the average ("Heart's shop * 4.5"; the client font has no star, so it's drawn).
+// [{ sh, f, po, r, label: { x, y, w, h, avg (text or null), starX, avgX } }] (x positions in font pixels from
+// label.x); fs: the font scale.
 function visibleShops(world, shops, v, left, top, right, bottom, ox, oy, s, fs) {
   if (!shops.length || !world.playerOutfits || v.zoom < NAMES_FROM) return [];
   const pz = monsterFloor(world, v, left, top, right, bottom), out = [];
@@ -203,12 +206,30 @@ function visibleShops(world, shops, v, left, top, right, bottom, ox, oy, s, fs) 
     if (!f || f[0] < left - 2 || f[0] > right + 2 || f[1] < top - 2 || f[1] > bottom + 2) continue;
     const po = world.playerOutfit(sh.outfit, sh.dir);
     if (!po) continue;
-    const r = playerRect(po, f, ox, oy, s), w = textWidth(world.font, sh.name) * fs;
-    out.push({ sh, f, po, r, label: { x: Math.round(r.cx - w / 2), y: Math.round(Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs), w, h: 14 * fs } });
+    const avg = sh.rating?.n ? sh.rating.avg.toFixed(1) : null, nw = textWidth(world.font, sh.name);
+    const starX = nw + 7, avgX = starX + SHOP_STAR + 3;
+    const w = (avg ? avgX + textWidth(world.font, avg) : nw) * fs, r = playerRect(po, f, ox, oy, s);
+    out.push({ sh, f, po, r, label: { x: Math.round(r.cx - w / 2), y: Math.round(Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs), w, h: 14 * fs, avg, starX, avgX } });
   }
   return out;
 }
 const SHOP_LABEL_COLOR = '#f0c850'; // gold, so a shop stands out from the players' green names
+const SHOP_STAR = 9; // the label's star, in font pixels
+// A five-pointed star with its top-left corner at (x, y), d across, filled with the current fillStyle; a dark edge
+// as the outlined font has.
+function drawShopStar(ctx, x, y, d) {
+  const cx = x + d / 2, cy = y + d / 2 + d * 0.05, ro = d / 2, ri = ro * 0.45;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? ri : ro;
+    ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+  }
+  ctx.closePath();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#000000';
+  ctx.stroke();
+  ctx.fill();
+}
 
 // The NPCs to draw for view v (tile area left..bottom), back to front: [{ n, f: frame position }].
 function visibleNpcs(world, v, left, top, right, bottom) {
@@ -1548,7 +1569,13 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         ctx.save();
         ctx.translate(label.x, label.y);
         ctx.scale(fs, fs);
-        drawText(ctx, world.font, sh.name, 0, 0, selectedShop.current?.id === sh.id ? '#ffffff' : SHOP_LABEL_COLOR);
+        const col = selectedShop.current?.id === sh.id ? '#ffffff' : SHOP_LABEL_COLOR;
+        drawText(ctx, world.font, sh.name, 0, 0, col);
+        if (label.avg) {
+          ctx.fillStyle = SHOP_LABEL_COLOR;
+          drawShopStar(ctx, label.starX, 2, SHOP_STAR);
+          drawText(ctx, world.font, label.avg, label.avgX, 0, col);
+        }
         ctx.restore();
       }
     }
@@ -2122,9 +2149,15 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       if (!live || worldRef.current !== world) return;
       shopsRef.current = shopsOn(houses);
       if (shopsRef.current.length) world.loadPlayerOutfits().then(() => { if (live) redraw(); });
+      // The average stars for the label (21b); without database step 34 just the name.
+      if (dbCfg) {
+        for (const sh of shopsRef.current) {
+          fetchReviews(dbCfg, sh.id).then((r) => { if (live) { sh.rating = rating(r); redraw(); } }, () => {});
+        }
+      }
     });
     return () => { live = false; };
-  }, [ready, redraw]);
+  }, [ready, dbCfg, redraw]);
   // Players in houses (17): only read while the setting is on, once per page load (17c: from Supabase).
   useEffect(() => {
     const world = worldRef.current;
@@ -3093,7 +3126,11 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           />
         )}
         {shop && (
-          <ShopWindow shop={shop} onClose={() => selectShop(null)} onRoute={() => updateRoute({ to: { label: shop.name, pos: shop.p } })} />
+          <ShopWindow
+            shop={shop} cfg={dbCfg} editor={!!login.editor} onClose={() => selectShop(null)}
+            onRoute={() => updateRoute({ to: { label: shop.name, pos: shop.p } })}
+            onRating={(rt) => { shop.rating = rt; const sh = shopsRef.current.find((x) => x.id === shop.id); if (sh) sh.rating = rt; redraw(); }}
+          />
         )}
         {item && world && (
           <ItemWindow

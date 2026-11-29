@@ -495,3 +495,20 @@
 /* pressure plate box on hover (user 2026-11-29) */
 .tm-plate-tip { max-width: 240px; padding: 4px; gap: 4px; color: #e0e0e0; }
 .tm-plate-tip-name { color: #e8c040; font-weight: bold; }
+
+/* shop reviews (slice 21b): stars in the label's gold, the form, the list */
+.tm-stars { color: #f0c850; letter-spacing: 1px; }
+.tm-stars-off { color: #555; }
+.tm-review-form { display: flex; flex-direction: column; gap: 3px; }
+.tm-star-pick { display: flex; gap: 1px; }
+.tm-star { padding: 0 1px; font-size: 16px; line-height: 18px; color: #555; background: none; border: 0; cursor: pointer; }
+.tm-star.tm-star-on { color: #f0c850; }
+.tm-review-text { height: auto; padding: 2px 3px; resize: vertical; }
+.tm-review-foot { display: flex; justify-content: space-between; align-items: center; }
+.tm-review-note { margin: 4px 0; }
+.tm-review { padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.tm-review-head { display: flex; gap: 5px; align-items: baseline; }
+.tm-review-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.tm-review-del { flex: none; }
+.tm-review-body { overflow-wrap: anywhere; }
+.tm-review-date { font-size: 10px; }
