@@ -10,10 +10,12 @@ import MonsterWindow from './MonsterWindow.jsx';
 import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
 import ItemWindow from './ItemWindow.jsx';
+import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
 import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
+import { shopsOn, isShopOwner } from './engine/shops.js';
 import { drawText, textWidth } from './engine/text.js';
 import { exivaAnswer, exivaOverlap, exivaStops, exivaSuggest, exivaGrid, exivaLand, exivaRides, EXIVA_DIRS, EXIVA_DISTANCES } from './engine/exiva.js';
 import { questDbConfig, questsDone, saveQuestsDone, questDoneKey } from './engine/questdb.js';
@@ -182,6 +184,31 @@ function npcRect(n, f, ox, oy, s, k) {
   // The outfit's own tile (its bottom-right 32x32 cell, shifted by the displacement) centred on the NPC's tile.
   return { x: Math.round(cx + (16 - w - n.d[0]) * sc), y: Math.round(cy + (16 - h - n.d[1]) * sc), w: Math.round(w * sc), h: Math.round(h * sc), sc, cx, cy };
 }
+
+// Where a player outfit po (World.playerOutfit) stands on tile f: as npcRect, but always one square per 32 sprite
+// pixels (house renters, slice 17b; shop owners).
+function playerRect(po, f, ox, oy, s) {
+  const sc = s / 32, cx = ox + (f[0] + 0.5) * s, cy = oy + (f[1] + 0.5) * s;
+  return { x: Math.round(cx + (16 - po.w - po.d[0]) * sc), y: Math.round(cy + (16 - po.h - po.d[1]) * sc), w: Math.round(po.w * sc), h: Math.round(po.h * sc), sc, cx, cy };
+}
+
+// Shops (user 2026-11-29): the owners to draw for view v, as the house renters (from NAMES_FROM, only on the floor
+// you're on, not under a drawn roof), with their outfit's rect and the label's box (the shop's name, above them).
+// [{ sh, f, po, r, label: { x, y, w, h } }]; fs: the font scale.
+function visibleShops(world, shops, v, left, top, right, bottom, ox, oy, s, fs) {
+  if (!shops.length || !world.playerOutfits || v.zoom < NAMES_FROM) return [];
+  const pz = monsterFloor(world, v, left, top, right, bottom), out = [];
+  for (const sh of shops) {
+    const f = monFrame(sh, v, pz, world);
+    if (!f || f[0] < left - 2 || f[0] > right + 2 || f[1] < top - 2 || f[1] > bottom + 2) continue;
+    const po = world.playerOutfit(sh.outfit, sh.dir);
+    if (!po) continue;
+    const r = playerRect(po, f, ox, oy, s), w = textWidth(world.font, sh.name) * fs;
+    out.push({ sh, f, po, r, label: { x: Math.round(r.cx - w / 2), y: Math.round(Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs), w, h: 14 * fs } });
+  }
+  return out;
+}
+const SHOP_LABEL_COLOR = '#f0c850'; // gold, so a shop stands out from the players' green names
 
 // The NPCs to draw for view v (tile area left..bottom), back to front: [{ n, f: frame position }].
 function visibleNpcs(world, v, left, top, right, bottom) {
@@ -601,6 +628,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const talkRef = useRef(null), talkEl = useRef(null);
   const selectedDoor = useRef(null); // the locked door whose window is open (drawn with a frame)
   const selectedQuest = useRef(null); // the quest chest whose window is open (drawn with a white ring)
+  const selectedShop = useRef(null); // the shop whose window is open (its name drawn white)
+  const shopsRef = useRef([]); // the shops on this map version (engine/shops.js), with the outfit to draw
+  const [shop, setShop] = useState(null);
   const selectedMon = useRef(null); // the monster window's { kind | 'all', group } (its spawn drawn with frames)
   const offRef = useRef(null); // scratch canvases for the see-through along the route
   const hoverLink = useRef(null); // the floor change under the mouse (no route planned): [x, y, z, tx, ty, tz, kind]
@@ -1491,10 +1521,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         if (!f || f[0] < left - 2 || f[0] > right + 2 || f[1] < top - 2 || f[1] > bottom + 2) continue;
         const po = pl.o && world.playerOutfit(pl.o, pl.dir);
         if (!po) continue;
-        // As npcRect, but always one square per 32 sprite pixels.
-        const cx = ox + (f[0] + 0.5) * s, cy = oy + (f[1] + 0.5) * s;
-        const r = { x: Math.round(cx + (16 - po.w - po.d[0]) * sc), y: Math.round(cy + (16 - po.h - po.d[1]) * sc), w: Math.round(po.w * sc), h: Math.round(po.h * sc), cx, cy };
-        list.push({ pl, f, po, r });
+        list.push({ pl, f, po, r: playerRect(po, f, ox, oy, s) });
       }
       list.sort((a, b) => a.f[1] - b.f[1] || a.f[0] - b.f[0]);
       ctx.imageSmoothingEnabled = sc < 1;
@@ -1507,6 +1534,21 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         ctx.translate(tx, ty);
         ctx.scale(fs, fs);
         drawText(ctx, world.font, pl.n, 0, 0, '#00c000');
+        ctx.restore();
+      }
+    }
+    // Shops (user 2026-11-29): the owner behind the counter, whatever "Players in houses" says, with the shop's name
+    // above them in gold (white while its window is open).
+    if (!flying) {
+      const fs = Math.max(k, Math.round(s / 32));
+      for (const { sh, po, r, label } of visibleShops(world, shopsRef.current, v, left, top, right, bottom, ox, oy, s, fs)) {
+        ctx.imageSmoothingEnabled = r.sc < 1;
+        ctx.drawImage(po.canvas, r.x, r.y, r.w, r.h);
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        ctx.translate(label.x, label.y);
+        ctx.scale(fs, fs);
+        drawText(ctx, world.font, sh.name, 0, 0, selectedShop.current?.id === sh.id ? '#ffffff' : SHOP_LABEL_COLOR);
         ctx.restore();
       }
     }
@@ -1707,6 +1749,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (more) frame.current = requestAnimationFrame(draw);
   }, []);
 
+  // The shop drawn at canvas point p (its owner, the owner's tile or the shop's name), or null.
+  const shopAtPoint = (p) => {
+    const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
+    if (!world || !c || !b) return null;
+    const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
+    const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), fs = Math.max(k, Math.round(s / 32));
+    let hit = null;
+    for (const { sh, f, r, label: l } of visibleShops(world, shopsRef.current, v, b.left, b.top, b.right, b.bottom, ox, oy, s, fs)) {
+      const tx = ox + f[0] * s, ty = oy + f[1] * s;
+      const inside = (x, y, w, h) => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
+      if (inside(r.x, r.y, r.w, r.h) || inside(tx, ty, s, s) || inside(l.x, l.y, l.w, l.h)) hit = sh;
+    }
+    return hit;
+  };
   // The NPC drawn at canvas point p (its outfit, its tile or its name), or null. The front-most one wins.
   const npcAtPoint = (p) => {
     const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
@@ -2055,6 +2111,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const editorRef = useRef(false);
   editorRef.current = !!login.editor;
   useEffect(() => { if (login.editor && ready) worldRef.current?.loadWalk().then(() => redraw()); }, [login.editor, ready, redraw]);
+  // Shops (user 2026-11-29): always shown, so the house list and the player outfits are loaded on every map version
+  // that has the shop's house.
+  useEffect(() => {
+    const world = worldRef.current;
+    shopsRef.current = [];
+    if (!ready || !world) return undefined;
+    let live = true;
+    world.loadHouses().then((houses) => {
+      if (!live || worldRef.current !== world) return;
+      shopsRef.current = shopsOn(houses);
+      if (shopsRef.current.length) world.loadPlayerOutfits().then(() => { if (live) redraw(); });
+    });
+    return () => { live = false; };
+  }, [ready, redraw]);
   // Players in houses (17): only read while the setting is on, once per page load (17c: from Supabase).
   useEffect(() => {
     const world = worldRef.current;
@@ -2067,9 +2137,16 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     Promise.all([world.loadHouses(), fetchHouseRenters(dbCfg)]).then(([houses, renters]) => {
       if (!live || worldRef.current !== world) return;
       if (!houses) { setHouseNote('This map version has no house list.'); redraw(); return; }
-      housePlayers.current = houses.filter(([h]) => renters.has(h)).map((row) => housePose(row, renters.get(row[0])));
+      // A shop owner in their shop (user 2026-11-29) stands behind the counter instead of on a random spot, in the
+      // outfit from this table.
+      for (const sh of shopsRef.current) {
+        const r = renters.get(sh.house);
+        if (r?.renter === sh.owner && r.outfit) sh.outfit = r.outfit;
+      }
+      housePlayers.current = houses.filter(([h]) => renters.has(h) && !isShopOwner(h, renters.get(h).renter)).map((row) => housePose(row, renters.get(row[0])));
       // Searchable by renter (17d, user 2026-11-25): picking one goes to their house (also a route end).
-      world.houseEntries = housePlayers.current.map((pl) => ({ kind: 'House', name: pl.n, house: pl.house, place: { p: pl.p }, lower: pl.n.toLowerCase() }));
+      world.houseEntries = [...housePlayers.current, ...shopsRef.current.map((sh) => ({ n: sh.owner, house: sh.house, p: sh.p }))]
+        .map((pl) => ({ kind: 'House', name: pl.n, house: pl.house, place: { p: pl.p }, lower: pl.n.toLowerCase() }));
       redraw();
     }, (e) => { if (live) setHouseNote(`Could not load the house renters (${e.message || e}).`); });
     return () => { live = false; };
@@ -2322,14 +2399,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (n && talkRef.current && n !== talkRef.current) openTalk(null); // another NPC: its conversation closes
     selected.current = n;
     setNpc(n);
-    if (n) { setItem(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); }
+    if (n) { setItem(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw, openTalk]);
   // Opens the monster window ({ kind | 'all', group }) or closes it (null).
   const selectMonster = useCallback((m) => {
     selectedMon.current = m;
     setMon(m);
-    if (m) { setItem(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); }
+    if (m) { setItem(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw]);
   // Opens the quest window for a quest chest, or closes it (null).
@@ -2352,15 +2429,23 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const selectDoor = useCallback((d) => {
     selectedDoor.current = d;
     setDoor(d);
-    if (d) { setItem(null); selected.current = null; setNpc(null); selectedMon.current = null; setMon(null); }
+    if (d) { setItem(null); selected.current = null; setNpc(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw]);
+  // Opens a shop's window (user 2026-11-29), or closes it (null).
+  const selectShop = useCallback((sh) => {
+    if (sh && talkRef.current) openTalk(null);
+    selectedShop.current = sh;
+    setShop(sh);
+    if (sh) { setItem(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); }
+    redraw();
+  }, [redraw, openTalk]);
   // Switching the map version (15a): the other data folder loads in place, the view stays. The NPC, monster, item and
   // door windows close (they show the old map's things); the quest panel, the quest you're on and the Route panel
   // stay and are searched again on the new map. Remembered in the browser and the link (?map=, the hash stays).
   const switchMap = (id) => {
     if (id === mapId) return;
-    openTalk(null); selectNpc(null); selectMonster(null); selectDoor(null); setItem(null);
+    openTalk(null); selectNpc(null); selectMonster(null); selectDoor(null); selectShop(null); setItem(null);
     monSearch.current = null; hoverLink.current = null; setResults([]);
     setMapId(id);
     try { window.localStorage.setItem('tm-map', id); } catch { /* storage blocked: fine */ }
@@ -2469,7 +2554,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       plateTipAt(e, seen);
       const l = floorChangeAtPoint(p);
       setHoverLink(l);
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
       return;
     }
     setHoverLink(null);
@@ -2558,7 +2643,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         }
         return;
       }
-      const p = toCanvas(e), n = npcAtPoint(p), sm = !n && searchedAtPoint(p);
+      const p = toCanvas(e), sh = shopAtPoint(p);
+      if (sh) { selectShop(sh); return; }
+      const n = npcAtPoint(p), sm = !n && searchedAtPoint(p);
       const m = !n && !sm && monsterAtPoint(p);
       const dr = !n && !sm && !m && doorAtPoint(p), l = !n && !sm && !m && !dr && floorChangeAtPoint(p);
       // An NPC of the quest you're on opens its conversation straight away (13f-0b, user); others their window.
@@ -2570,7 +2657,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       else if (m) selectMonster({ kind: m.kind, group: m.group });
       else if (l) takeLink(l);
-      else { selectNpc(null); selectMonster(null); selectDoor(dr || null); }
+      else { selectNpc(null); selectMonster(null); selectShop(null); selectDoor(dr || null); }
       return;
     }
     if (d && performance.now() - d.t < 80) {
@@ -3004,6 +3091,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
             onRoute={() => updateRoute({ to: { label: npc.n, pos: npc.p } })} onTalk={() => openTalk(npc)}
             addStepTo={guideEd && !guide.guide.missing ? guide.quest.n : null} onAddStep={() => addGuideStep({ kind: 'talk', npc: npc.n, x: npc.p[0], y: npc.p[1], z: npc.p[2] })}
           />
+        )}
+        {shop && (
+          <ShopWindow shop={shop} onClose={() => selectShop(null)} onRoute={() => updateRoute({ to: { label: shop.name, pos: shop.p } })} />
         )}
         {item && world && (
           <ItemWindow
