@@ -10,8 +10,8 @@ import MonsterWindow from './MonsterWindow.jsx';
 import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
 import ItemWindow from './ItemWindow.jsx';
-import RoutePanel, { speedOf, climbOf } from './RoutePanel.jsx';
-import { createRouter, routeTime } from './engine/router.js';
+import RoutePanel, { speedOf, climbOf, MAX_STOPS } from './RoutePanel.jsx';
+import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
 import { drawText, textWidth } from './engine/text.js';
@@ -613,7 +613,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const legDoors = (l) => { const d = routeDoors(); return { ...d, open: [...d.open, ...l.open] }; };
   // The route: { open, from, to: { label, pos: [x,y,z] }, result: { routes: [{ name, path, steps, gold }] } | { error },
   // pick: which of the routes is shown (fastest / cheapest), busy }.
-  const [route, setRoute] = useState({ open: false, from: null, to: null, result: null, pick: 0, busy: false });
+  const [route, setRoute] = useState({ open: false, from: null, stops: [], to: null, result: null, pick: 0, busy: false });
   const routePath = useRef(null); // the shown route's tiles, for drawing: [[x, y, z, how, ...]]
   const router = useRef(null); // the route finder (a web worker, made on first use)
   // The character for run times: level, haste ('none' | 'haste' | 'strong'), boots of haste. Default (user): level 8,
@@ -1564,6 +1564,22 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       dot(0, '#30c030', 6 * k);
       const last = rp.length - 1;
+      // The stops of the Route panel's route (slice 19a): each leg starts with a 'start' entry; an orange dot
+      // with the stop's number, as in the panel.
+      if (rp === routePath.current) {
+        ctx.save();
+        ctx.font = `bold ${Math.round(9 * k)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = 1, n = 0; i < last; i++) {
+          if (rp[i][3] !== 'start') continue;
+          n++;
+          const a = alpha(i);
+          if (!a) continue;
+          dot(i, '#ff9020', 7 * k, a);
+          const [x, y] = at(rp[i]);
+          ctx.globalAlpha = a; ctx.fillStyle = '#000'; ctx.fillText(String(n), x, y + 0.5 * k); ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
       dot(last, '#e03030', 6 * k, alpha(last));
     }
 
@@ -1980,15 +1996,18 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     goTo({ x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2), z: z0 }, { zoom: fit, cut: fit >= MAIN_FROM && z0 <= 7 ? z0 : 0 });
   }, [goTo]);
 
-  // Sets the start and/or destination (each { label, pos } or null) and finds the route once both are set.
-  // keepView: search again without moving the view (doors unlocked, level changed).
+  // Sets the start, the stops and/or the destination (each { label, pos } or null; stops: a list) and finds the route
+  // once both ends are set. keepView: search again without moving the view (doors unlocked, level changed).
+  // Stops (slice 19a, user 2026-11-29): the route goes From -> each stop -> To in that order, one search per leg, and
+  // the legs are joined into one route (each leg starts with a 'start' entry, which the map marks with its number).
   const routeSeq = useRef(0);
   const updateRoute = useCallback((change, keepView = false) => {
     setRoute((old) => {
       const r = { ...old, ...change, open: true };
+      r.stops ||= [];
       // Pressure plates (slice 18): helpers = the other players this route may use (asked in a box, for this route
-      // only); maxHelpers = the most it may still offer (a No lowers it). A new start or destination asks again.
-      if ('from' in change || 'to' in change) { r.helpers = 0; r.maxHelpers = 2; }
+      // only); maxHelpers = the most it may still offer (a No lowers it). A new start, stop or destination asks again.
+      if ('from' in change || 'to' in change || 'stops' in change) { r.helpers = 0; r.maxHelpers = 2; }
       r.helpers ??= 0; r.maxHelpers ??= 2; r.offer = null;
       routePath.current = null;
       if (r.from && r.to) {
@@ -1996,18 +2015,31 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         r.busy = true; r.result = null;
         router.current ||= createRouter(dataUrl);
         const speed = speedOf(charRef.current); // the time shown is worked out again when the settings change
-        const args = [r.from.pos, r.to.pos, speed, Number(charRef.current.level) || 1, routeDoors(), climbOf(charRef.current), r.helpers];
+        const pts = [r.from, ...r.stops, r.to];
+        const legArgs = (i) => [pts[i].pos, pts[i + 1].pos, speed, Number(charRef.current.level) || 1, routeDoors(), climbOf(charRef.current)];
+        const stale = () => seq !== routeSeq.current; // a newer request
+        // Every leg with this many helpers, one after another (the worker answers one at a time anyway).
+        const searchLegs = async (helpers) => {
+          const out = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            out.push(await router.current.route(...legArgs(i), helpers));
+            if (stale()) return null;
+          }
+          return out;
+        };
         r.cheapBusy = false;
         // The fastest route first, shown as soon as it's found; then, when it costs gold, the cheapest is searched
         // and added when it's cheaper. A newer request stops that search in the worker.
-        router.current.route(...args).then(async (res) => {
-          if (seq !== routeSeq.current) return; // a newer request
+        (async () => {
+          const list = await searchLegs(r.helpers);
+          if (!list) return;
+          const res = joinLegs(list, pts);
           // With more helpers (slice 18): offered when it's at least OFFER_MS faster, or the only way.
           let offer = null;
           if (r.helpers < r.maxHelpers) {
-            const more = await router.current.route(...args.slice(0, 6), r.maxHelpers);
-            if (seq !== routeSeq.current) return;
-            const m = more.routes?.[0], need = m ? Math.max(0, ...m.plates.map((p) => p.helpers)) : 0;
+            const moreList = await searchLegs(r.maxHelpers);
+            if (!moreList) return;
+            const m = joinLegs(moreList, pts).routes?.[0], need = m ? Math.max(0, ...m.plates.map((p) => p.helpers)) : 0;
             if (need > r.helpers) {
               const t0 = res.routes ? routeTime(res.routes[0].path, speed) : null, t1 = routeTime(m.path, speed);
               if (t0 == null || t0 - t1 >= OFFER_MS) offer = { helpers: need, plates: m.plates.filter((p) => p.helpers > r.helpers), saves: t0 == null ? null : t0 - t1 };
@@ -2018,15 +2050,22 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           setRoute((cur) => ({ ...cur, busy: false, cheapBusy: !!res.cheaper, result: res, pick: 0, offer }));
           if (path && !keepView) showRoute(path); else redraw();
           if (!res.cheaper) return;
-          router.current.cheapest(...args).then((c) => {
-            if (seq !== routeSeq.current || c.cancelled) return;
-            setRoute((cur) => {
-              const fast = cur.result?.routes?.[0];
-              const routes = c.path && fast && c.gold < fast.gold ? [fast, { name: 'Cheapest', ...c }] : cur.result.routes;
-              return { ...cur, cheapBusy: false, result: { ...cur.result, routes } };
-            });
+          // The cheapest way of each leg that costs gold; the others stay as they are.
+          const cheap = [];
+          for (let i = 0; i < list.length; i++) {
+            const fast = list[i].routes[0];
+            if (!list[i].cheaper) { cheap.push(fast); continue; }
+            const c = await router.current.cheapest(...legArgs(i), r.helpers);
+            if (stale() || c.cancelled) return;
+            cheap.push(c.path && c.gold < fast.gold ? c : fast);
+          }
+          const c = joinRoutes(cheap, 'Cheapest');
+          setRoute((cur) => {
+            const fast = cur.result?.routes?.[0];
+            const routes = fast && c.gold < fast.gold ? [fast, c] : cur.result.routes;
+            return { ...cur, cheapBusy: false, result: { ...cur.result, routes } };
           });
-        });
+        })();
       } else { r.busy = false; r.cheapBusy = false; r.result = null; }
       redraw();
       return r;
@@ -2068,7 +2107,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   useEffect(() => {
     if (routeRef.current.from && routeRef.current.to) updateRoute({}, true);
   }, [oracleLevel, climb, doorsKey, updateRoute]); // (updateRoute changes with dataUrl: another map version searches again, 15a)
-  const clearRoute = () => { routeSeq.current++; router.current?.cancel(); routePath.current = null; setRoute({ open: false, from: null, to: null, result: null, pick: 0, busy: false }); redraw(); };
+  const clearRoute = () => { routeSeq.current++; router.current?.cancel(); routePath.current = null; setRoute({ open: false, from: null, stops: [], to: null, result: null, pick: 0, busy: false }); redraw(); };
 
   // Opening a quest (from the list or search; was "I'm on this quest", user 2026-11-21): the view goes to its (last) Reward step,
   // else its last step with a spot, once the guide is loaded; the route through the current part is drawn as always.
@@ -2713,6 +2752,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                     to: { label: `Start of ${name}`.slice(0, 60), pos: start },
                   })]];
                 })(),
+                // Stops (slice 19a): the destination becomes the last stop and this square the new destination.
+                ...(route.from && route.to && route.stops.length < MAX_STOPS
+                  ? [['Add destination here', () => updateRoute({ stops: [...route.stops, route.to], to: { label: menu.tile.join(', '), pos: menu.tile } })]] : []),
                 ...(route.from || route.to ? [['Clear route', clearRoute]] : []),
                 // Exiva zones (user 2026-11-25): zoomed out so the "to the" squares and a bit of "far" fit.
                 // With exivas on it adds one (user 2026-11-27: it looked like it started over; a friend's exiva is added the same way).
@@ -2810,7 +2852,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           <RoutePanel
             world={world} route={route} char={char} onChar={setChar}
             onFrom={(pt) => updateRoute({ from: pt })} onTo={(pt) => updateRoute({ to: pt })}
-            onSwap={() => updateRoute({ from: route.to, to: route.from })}
+            onSwap={() => updateRoute({ from: route.to, stops: [...route.stops].reverse(), to: route.from })}
+            onPoints={(pts) => updateRoute({ from: pts[0], stops: pts.slice(1, -1), to: pts[pts.length - 1] })}
             onShow={() => showRoute(route.result?.routes?.[route.pick]?.path)} onPick={pickRoute}
             onClose={clearRoute} doorsAll={doors.all} onDoorsAll={(all) => setDoors({ ...doors, all })} onOffer={answerOffer}
           />

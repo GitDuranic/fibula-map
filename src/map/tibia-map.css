@@ -210,6 +210,11 @@
 .tm-route-input { position: relative; flex: 1; min-width: 0; }
 .tm-results-float { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; }
 .tm-route-actions { display: flex; gap: 4px; justify-content: flex-end; }
+/* route stops (slice 19a) */
+.tm-route-stop-btns { display: flex; gap: 2px; flex: none; }
+.tm-route-mini { padding: 0 3px; min-width: 18px; }
+.tm-route-seg-name { margin-top: 4px; color: #ffb060; }
+.tm-route-actions { flex-wrap: wrap; }
 .tm-route-result { min-height: 26px; color: #e0e0e0; }
 .tm-error { color: #ff6060; }
 

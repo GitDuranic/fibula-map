@@ -16,6 +16,9 @@ export const HASTE = { haste: { name: 'Haste', ms: 60000, mana: 60 }, strong: { 
 // What the character may climb and drop with (the router's "climb" option): exani hur and/or 3 parcels.
 export const climbOf = (c) => (c.levitate ? CLIMB_SPELL : 0) | (c.parcels ? CLIMB_PARCELS : 0);
 
+// Stops between From and To (slice 19a): up to 10 destinations in all (user 2026-11-29: "up to say... 10?").
+export const MAX_STOPS = 9;
+
 // A place for a route (from a search result): { label, pos: [x, y, z] }, or null for results without a spot.
 export function routePoint(r) {
   if (r.kind === 'Position') return { label: r.name, pos: [r.pos.x, r.pos.y, r.pos.z] };
@@ -24,7 +27,9 @@ export function routePoint(r) {
   return null;
 }
 
-function RouteField({ world, label, point, onPick, placeholder }) {
+// children: buttons after the field (a stop's move and remove). autoFocus + onCancel: the new destination's field,
+// gone again when left without picking a place.
+function RouteField({ world, label, point, onPick, placeholder, children, autoFocus, onCancel }) {
   const [text, setText] = useState(null); // null: show the chosen point's label
   const [results, setResults] = useState([]);
   const [active, setActive] = useState(0);
@@ -45,7 +50,7 @@ function RouteField({ world, label, point, onPick, placeholder }) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); pick(results[active] || world.search(value, 20).find((r) => r.kind !== 'Item')); }
-    else if (e.key === 'Escape') { setText(null); setResults([]); }
+    else if (e.key === 'Escape') { setText(null); setResults([]); onCancel?.(); }
   };
   return (
     <div className="tm-route-field">
@@ -53,8 +58,8 @@ function RouteField({ world, label, point, onPick, placeholder }) {
       <div className="tm-route-input">
         <input
           className="tm-input" value={value} placeholder={placeholder} spellCheck={false} autoComplete="off"
-          onChange={(e) => search(e.target.value)} onKeyDown={onKey}
-          onBlur={() => setTimeout(() => { setResults([]); setText(null); }, 150)}
+          onChange={(e) => search(e.target.value)} onKeyDown={onKey} autoFocus={autoFocus}
+          onBlur={() => setTimeout(() => { setResults([]); setText(null); onCancel?.(); }, 150)}
         />
         {results.length > 0 && (
           <div className="tm-results tm-results-float" role="listbox">
@@ -71,6 +76,7 @@ function RouteField({ world, label, point, onPick, placeholder }) {
           </div>
         )}
       </div>
+      {children}
     </div>
   );
 }
@@ -95,9 +101,16 @@ function legText(l) {
   return <>Walk {plural(l.steps, 'step')}{extra.length ? `, ${extra.join(', ')}` : ''} ({fmtTime(l.time)})</>;
 }
 
+const LegList = ({ legs }) => (
+  <ol className="tm-route-legs">
+    {legs.map((l, i) => <li key={i} className={l.kind === 'npc' ? 'tm-leg-npc' : undefined}>{legText(l)}</li>)}
+  </ol>
+);
+
 // route.offer (slice 18): a way through pressure plates that needs other players, faster than the route shown or the
 // only one: { helpers, plates, saves (ms) | null (the only way) }; onOffer(yes) answers the box (for this route only).
-export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll, onOffer }) {
+// onPoints(list): From, the stops and To as one list, after a stop is moved, removed or added (slice 19a).
+export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onPoints, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll, onOffer }) {
   const routes = route.result?.routes || [];
   const r = routes[route.pick] || routes[0];
   const speed = speedOf(char);
@@ -108,6 +121,21 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
   const levitates = r ? r.path.filter((e) => e[3] === 'levitate').length : 0;
   const parcelClimbs = r ? r.path.filter((e) => e[3] === 'parcels').length : 0;
   const tools = r ? routeTools(r.path) : [];
+  const stops = route.stops || [];
+  const pts = [route.from, ...stops, route.to];
+  const [adding, setAdding] = useState(false); // the empty field for one more destination
+  const canAdd = !!(route.from && route.to) && stops.length < MAX_STOPS;
+  // Move place i one up or down, or take it out.
+  const move = (i, d) => { const l = [...pts]; [l[i], l[i + d]] = [l[i + d], l[i]]; onPoints(l); };
+  const remove = (i) => onPoints(pts.filter((_, j) => j !== i));
+  // Its buttons, once there are stops.
+  const stopBtns = (i) => stops.length > 0 && (
+    <span className="tm-route-stop-btns">
+      <button type="button" className="tm-btn tm-route-mini" onClick={() => move(i, -1)} disabled={i === 0} title="Earlier" aria-label="Move up">↑</button>
+      <button type="button" className="tm-btn tm-route-mini" onClick={() => move(i, 1)} disabled={i === pts.length - 1} title="Later" aria-label="Move down">↓</button>
+      <button type="button" className="tm-btn tm-route-mini" onClick={() => remove(i)} title="Take this place out of the route" aria-label="Remove">×</button>
+    </span>
+  );
   return (
     <div className="tm-panel tm-route">
       <div className="tm-window-title">
@@ -115,8 +143,20 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
         <button type="button" className="tm-close" onClick={onClose} title="Close the route" aria-label="Close the route">×</button>
       </div>
       <div className="tm-route-body">
-        <RouteField world={world} label="From" point={route.from} onPick={onFrom} placeholder="Town, NPC or x, y, z" />
-        <RouteField world={world} label="To" point={route.to} onPick={onTo} placeholder="Town, NPC or x, y, z" />
+        <RouteField world={world} label="From" point={route.from} onPick={onFrom} placeholder="Town, NPC or x, y, z">{stopBtns(0)}</RouteField>
+        {stops.map((p, i) => (
+          <RouteField
+            key={i} world={world} label={String(i + 1)} point={p} placeholder="Town, NPC or x, y, z"
+            onPick={(q) => onPoints(pts.map((x, j) => (j === i + 1 ? q : x)))}
+          >{stopBtns(i + 1)}</RouteField>
+        ))}
+        <RouteField world={world} label="To" point={route.to} onPick={onTo} placeholder="Town, NPC or x, y, z">{stopBtns(pts.length - 1)}</RouteField>
+        {adding && canAdd && (
+          <RouteField
+            world={world} label="Then" point={null} placeholder="One more destination" autoFocus onCancel={() => setAdding(false)}
+            onPick={(q) => { setAdding(false); onPoints([...pts, q]); }}
+          />
+        )}
         <div className="tm-route-char">
           <label className="tm-route-level">Level
             <input
@@ -144,6 +184,7 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
           <input type="checkbox" checked={doorsAll} onChange={(e) => onDoorsAll(e.target.checked)} /> Open all locked doors
         </label>
         <div className="tm-route-actions">
+          <button type="button" className="tm-btn" onClick={() => setAdding(true)} disabled={!canAdd || adding} title={`One more destination after To (up to ${MAX_STOPS + 1} in all)`}>+ Destination</button>
           <button type="button" className="tm-btn" onClick={onSwap} disabled={!route.from && !route.to} title="Swap start and destination">Swap</button>
           <button type="button" className="tm-btn" onClick={onShow} disabled={!r} title="Show the whole route">Show</button>
         </div>
@@ -190,9 +231,13 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
               {levitates > 0 && <div>Exani hur: {plural(levitates, 'cast')}, {levitates * LEVITATE_MANA} mana</div>}
               {parcelClimbs > 0 && <div>Parcels: 3 each time, {3 * parcelClimbs} in all (they stay behind)</div>}
               {r.plates?.map((p, i) => <div key={i} className="tm-route-plate">Needs {plateText(p)}</div>)}
-              <ol className="tm-route-legs">
-                {legs.map((l, i) => <li key={i} className={l.kind === 'npc' ? 'tm-leg-npc' : undefined}>{legText(l)}</li>)}
-              </ol>
+              {r.segs?.length > 1 ? r.segs.map((seg, si) => (
+                // With stops: the legs per destination, under its number (as on the map) and name.
+                <div key={si} className="tm-route-seg">
+                  <div className="tm-route-seg-name">{si + 1 < r.segs.length ? `${si + 1}. ` : 'To: '}{pts[si + 1]?.label} ({fmtTime(routeTime(seg, speed))})</div>
+                  <LegList legs={routeLegs(seg, speed)} />
+                </div>
+              )) : <LegList legs={legs} />}
             </>
           )}
           {!route.busy && !route.result && 'Right-click the map, or fill in both fields.'}

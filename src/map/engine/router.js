@@ -71,6 +71,32 @@ export function routeTools(path) {
   return ROUTE_TOOLS.filter((t) => need.has(t));
 }
 
+// Routes with stops (slice 19a): one route per leg, joined. segs: each leg's path (for the panel, one list per stop).
+export function joinRoutes(legs, name) {
+  const seen = new Set(), plates = [];
+  for (const p of legs.flatMap((l) => l.plates || [])) {
+    const k = JSON.stringify(p.plates);
+    if (!seen.has(k)) { seen.add(k); plates.push(p); }
+  }
+  return {
+    name, path: legs.flatMap((l) => l.path), steps: legs.reduce((a, l) => a + l.steps, 0), gold: legs.reduce((a, l) => a + l.gold, 0),
+    plates, segs: legs.map((l) => l.path),
+  };
+}
+// The worker's answers for each leg (pts: the places, { label }) as one answer like route()'s: the joined fastest
+// route, or the first leg's error that has no route (named after its ends when there are stops), with the locked
+// doors in the way of every such leg.
+export function joinLegs(list, pts) {
+  const bad = list.findIndex((x) => !x.routes);
+  if (bad >= 0) {
+    const x = list[bad], locked = list.flatMap((y) => (y.routes ? [] : y.locked || []));
+    const seen = new Set(), uniq = locked.filter((d) => { const k = `${d.key}:${d.p}`; return seen.has(k) ? false : seen.add(k); });
+    const error = list.length > 1 ? `${pts[bad].label} to ${pts[bad + 1].label}: ${x.error}` : x.error;
+    return { error, locked: uniq.length ? uniq : undefined };
+  }
+  return { routes: [joinRoutes(list.map((x) => x.routes[0]), 'Fastest')], cheaper: list.some((x) => x.cheaper) };
+}
+
 // The route in legs, for the panel: walking parts and passages, in order.
 // [{ kind: 'walk', from, to, steps, floors (floor changes), teleports, levitate, parcels (climbs), time }
 //  | { kind: 'npc', npc, dest, price, from, to, time }]   (from/to: [x, y, z])
