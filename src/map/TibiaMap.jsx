@@ -647,7 +647,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const p = t && worldRef.current?.plateAt?.(t.x, t.y, t.z);
     if (p) {
       clearTimeout(plateTipTimer.current); plateTipTimer.current = 0;
-      const onPlate = p.plates.some((q) => q[0] === t.x && q[1] === t.y && q[2] === t.z);
+      const onPlate = (p.lever ? [p.lever] : p.plates).some((q) => q[0] === t.x && q[1] === t.y && q[2] === t.z);
       if (plateTipRef.current?.p !== p || plateTipRef.current.onPlate !== onPlate) {
         const r = wrapRef.current.getBoundingClientRect();
         setPlateTip({ p, onPlate, x: e.clientX - r.left, y: e.clientY - r.top });
@@ -1078,7 +1078,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           }
         };
         for (const p of world.links.plates) {
-          for (const [x, y, z] of p.plates) if (z === v.z && near(x, y)) ring(x, y, false);
+          for (const [x, y, z] of p.lever ? [p.lever] : p.plates) if (z === v.z && near(x, y)) ring(x, y, false); // (a lever: slice 20a)
           for (const [x, y, z] of [...p.walk, ...p.links]) if (z === v.z && near(x, y)) ring(x, y, true);
         }
         ctx.setLineDash([]);
@@ -1514,7 +1514,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       let run = [0];
       for (let i = 1; i < rp.length; i++) {
         const how = rp[i][3];
-        if (how === 'walk' || how === 'diagonal' || how === 'onto') run.push(i);
+        if (how === 'walk' || how === 'diagonal' || how === 'onto' || how === 'lever') run.push(i);
         else if (how === 'use') uses.push(i);
         else { runs.push(run); run = [i]; }
       }
@@ -1582,6 +1582,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       for (let i = 1; i < rp.length; i++) {
         const how = rp[i][3];
         if (how === 'walk' || how === 'diagonal' || how === 'onto' || how === 'use') continue;
+        // Where the route pulls a lever (slice 20a): a gold dot.
+        if (how === 'lever') { dot(i, '#e8c040', 6 * k); continue; }
         const up = rp[i][2] < rp[i - 1][2];
         // rp[i - 1] is the stairs, hole or ladder itself (5a), so the big dot sits on it.
         // Where you change floor (orange up, blue down), take a forcefield (purple) or a passage (light blue),
@@ -2713,9 +2715,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         {plateTip && (() => {
           const { p, onPlate } = plateTip;
           // On a plate: where it opens the way; elsewhere: the plate (its first, for Demon Helmet's two).
-          const there = (onPlate ? (p.links[0] || p.walk[0]) : p.plates[0]).slice(0, 3);
+          const there = (onPlate ? (p.links[0] || p.walk[0]) : p.lever || p.plates[0]).slice(0, 3);
           const go = () => { plateTipHold.current = false; setPlateTip(null); jump({ x: there[0], y: there[1], z: there[2] }, { zoom: Math.max(view.current.zoom, SPRITES_FROM) }); };
-          const route = () => { plateTipHold.current = false; setPlateTip(null); updateRoute({ to: { label: `${p.n} (${onPlate ? 'way' : 'plate'})`, pos: there } }); };
+          const route = () => { plateTipHold.current = false; setPlateTip(null); updateRoute({ to: { label: `${p.n} (${onPlate ? 'way' : p.lever ? 'lever' : 'plate'})`, pos: there } }); };
           return (
             <div className="tm-menu-at" style={{ left: plateTip.x + 12, top: plateTip.y + 12 }}>
               <div
@@ -2724,11 +2726,13 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                 onMouseLeave={() => { plateTipHold.current = false; setPlateTip(null); }}
               >
                 <div className="tm-plate-tip-name">{p.n}</div>
-                <div>{onPlate
+                <div>{p.lever ? (onPlate
+                  ? <>Lever: pulling it opens the way at {there.join(', ')}.</>
+                  : <>Opened by pulling the lever at {there.join(', ')}.</>) : onPlate
                   ? <>Pressure plate: {p.helpers === 2 ? 'with someone on both plates' : 'while someone stands here'}, the way opens at {there.join(', ')}.</>
                   : <>Only open with {plateText(p).replace(/ \([^)]*\)$/, '')}.</>}</div>
                 <div className="tm-route-actions">
-                  <button type="button" className="tm-btn" onClick={go}>{onPlate ? 'Go to the way' : 'Go to the plate'}</button>
+                  <button type="button" className="tm-btn" onClick={go}>{onPlate ? 'Go to the way' : p.lever ? 'Go to the lever' : 'Go to the plate'}</button>
                   <button type="button" className="tm-btn" onClick={route}>Route there</button>
                 </div>
               </div>

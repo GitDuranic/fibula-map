@@ -91,6 +91,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // Pressure plates that need other players (slice 18): who stands where, e.g. "a friend on the plate at 32468, 32119, 14
 // (Mintwallin sewers)" or "two friends on the plates at ... and ... (Demon Helmet)".
 export const plateText = (p) => `${p.helpers === 2 ? 'two friends' : 'a friend'} on the plate${p.plates.length > 1 ? 's' : ''} at ${p.plates.map((q) => q.join(', ')).join(' and ')} (${p.n})`;
+// What a passage asks of you, for the route's lines: pull a lever (slice 20a) or a friend on a plate.
+export const needText = (p) => (p.lever ? `Pull the lever at ${p.lever.join(', ')} (${p.n})` : `Needs ${plateText(p)}`);
 const gp = (n) => (n ? `${n} gp` : 'free');
 
 // One leg of the route: a walk, or a passage with an NPC.
@@ -230,7 +232,7 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
               {spell && <div>{spell.name}: {plural(casts, 'cast')}, {casts * spell.mana} mana</div>}
               {levitates > 0 && <div>Exani hur: {plural(levitates, 'cast')}, {levitates * LEVITATE_MANA} mana</div>}
               {parcelClimbs > 0 && <div>Parcels: 3 each time, {3 * parcelClimbs} in all (they stay behind)</div>}
-              {r.plates?.map((p, i) => <div key={i} className="tm-route-plate">Needs {plateText(p)}</div>)}
+              {r.plates?.map((p, i) => <div key={i} className="tm-route-plate">{needText(p)}</div>)}
               {r.segs?.length > 1 ? r.segs.map((seg, si) => (
                 // With stops: the legs per destination, under its number (as on the map) and name.
                 <div key={si} className="tm-route-seg">

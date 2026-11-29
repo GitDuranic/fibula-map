@@ -160,5 +160,5 @@ export function buildWalk({ tileAt, rules }) {
     for (const id of ids(tileAt(x, y, z) || [])) { const r = rules.get(id); if (r?.ground !== undefined) return r.ground || 100; }
     return 0;
   };
-  return { speedAt, cutAt, links, visitTile, addPick, down, groundSpeedAt, skipped: () => skipped };
+  return { speedAt, cutAt, links, visitTile, addPick, down, up, groundSpeedAt, skipped: () => skipped };
 }

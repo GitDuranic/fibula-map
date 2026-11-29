@@ -1,0 +1,679 @@
+[
+  {
+    "name": "Rookgaard library wall",
+    "aid": 2055,
+    "lever": [
+      32093,
+      32174,
+      8
+    ],
+    "walk": [
+      [
+        32095,
+        32173,
+        8
+      ]
+    ],
+    "note": "TVP actions/map/rookgaard/library_wall_lever.lua: removes brick wall 1026; recreated when pulled back"
+  },
+  {
+    "name": "Rookgaard rat bridge",
+    "aid": [
+      2053,
+      2054
+    ],
+    "lever": [
+      32104,
+      32204,
+      8
+    ],
+    "walk": [
+      [
+        32100,
+        32205,
+        8
+      ],
+      [
+        32101,
+        32205,
+        8
+      ]
+    ],
+    "note": "rookgaard/rat_bridge_lever_east.lua + rat_bridge_west.lua: water 493 -> drawbridge 1284 (dirt borders 4799/4797 removed); levers toggle each other; pulling back restores water"
+  },
+  {
+    "name": "Rookgaard bear room stone",
+    "aid": 2052,
+    "lever": [
+      32148,
+      32105,
+      11
+    ],
+    "walk": [
+      [
+        32145,
+        32101,
+        11
+      ]
+    ],
+    "note": "rookgaard/bear_room_lever.lua: removes stone 1304; recreated when pulled back"
+  },
+  {
+    "name": "Rookgaard bug cage",
+    "aid": 2056,
+    "lever": [
+      32088,
+      32148,
+      9
+    ],
+    "walk": [
+      [
+        32088,
+        32149,
+        10
+      ]
+    ],
+    "note": "rookgaard/bug_lever.lua: removes framework wall 1037; only works while all four cage levers (32088-32094,32148,9) are unpulled"
+  },
+  {
+    "name": "Rookgaard wolf cage",
+    "aid": 2057,
+    "lever": [
+      32090,
+      32148,
+      9
+    ],
+    "walk": [
+      [
+        32090,
+        32149,
+        10
+      ]
+    ],
+    "note": "rookgaard/wolf_lever.lua: removes framework wall 1037; only works while all four cage levers are unpulled"
+  },
+  {
+    "name": "Rookgaard troll cage",
+    "aid": 2058,
+    "lever": [
+      32092,
+      32148,
+      9
+    ],
+    "walk": [
+      [
+        32092,
+        32149,
+        10
+      ]
+    ],
+    "note": "rookgaard/troll_lever.lua: removes framework wall 1037; only works while all four cage levers are unpulled"
+  },
+  {
+    "name": "Rookgaard spider cage",
+    "aid": 2059,
+    "lever": [
+      32094,
+      32148,
+      9
+    ],
+    "walk": [
+      [
+        32094,
+        32149,
+        10
+      ]
+    ],
+    "note": "rookgaard/spider_lever.lua: removes framework wall 1037; only works while all four cage levers are unpulled"
+  },
+  {
+    "name": "Thais lighthouse entrance",
+    "aid": 2064,
+    "lever": [
+      32227,
+      32278,
+      8
+    ],
+    "links": [
+      {
+        "from": [
+          32225,
+          32276,
+          8
+        ],
+        "kind": "hole"
+      }
+    ],
+    "note": "thais/lighthouse_entrance_lever.lua: dirt floor 351 -> trapdoor 369 (floorchange down); reverted when pulled back"
+  },
+  {
+    "name": "Thais lighthouse portals",
+    "aid": 2065,
+    "lever": [
+      32225,
+      32285,
+      10
+    ],
+    "links": [
+      {
+        "from": [
+          32225,
+          32276,
+          10
+        ],
+        "kind": "teleport",
+        "to": [
+          32232,
+          32276,
+          9
+        ]
+      },
+      {
+        "from": [
+          32233,
+          32276,
+          9
+        ],
+        "kind": "teleport",
+        "to": [
+          32225,
+          32275,
+          10
+        ]
+      }
+    ],
+    "note": "thais/lighthouse_teleport_entrance.lua: creates magic forcefields 1387; destinations from movements/map/thais/lighthouse_exit.lua (aid 3115) and lighthouse_portal.lua (aid 3114)"
+  },
+  {
+    "name": "Thais beholder bridge",
+    "aid": [
+      2061,
+      2060
+    ],
+    "lever": [
+      32413,
+      32230,
+      10
+    ],
+    "walk": [
+      [
+        32410,
+        32231,
+        10
+      ],
+      [
+        32411,
+        32231,
+        10
+      ],
+      [
+        32410,
+        32232,
+        10
+      ],
+      [
+        32411,
+        32232,
+        10
+      ]
+    ],
+    "note": "thais/beholder_bridge_lever_north.lua + _south.lua: inverted? pulling from 1945 turns drawbridge 1284 into water 493 (+dirt 4799); pulling back restores the bridge, so the default map is likely open; levers toggle each other"
+  },
+  {
+    "name": "Mintwallin bridge",
+    "aid": 2037,
+    "walk": [
+      [
+        32426,
+        32201,
+        14
+      ],
+      [
+        32427,
+        32201,
+        14
+      ],
+      [
+        32426,
+        32202,
+        14
+      ],
+      [
+        32427,
+        32202,
+        14
+      ]
+    ],
+    "note": "thais/mintwallin_bridge_lever.lua: inverted? pulling from 1945 removes drawbridge 1284 (ground item, leaves void); pulling back creates tiles + 1284, so the default map is likely open"
+  },
+  {
+    "name": "Thais cyclops walls",
+    "aid": 2066,
+    "lever": [
+      32602,
+      32104,
+      14
+    ],
+    "walk": [
+      [
+        32593,
+        32103,
+        14
+      ],
+      [
+        32594,
+        32103,
+        14
+      ],
+      [
+        32595,
+        32103,
+        14
+      ],
+      [
+        32596,
+        32103,
+        14
+      ],
+      [
+        32597,
+        32103,
+        14
+      ],
+      [
+        32598,
+        32103,
+        14
+      ],
+      [
+        32599,
+        32103,
+        14
+      ],
+      [
+        32600,
+        32103,
+        14
+      ],
+      [
+        32601,
+        32103,
+        14
+      ]
+    ],
+    "note": "thais/cyclops_walls_lever.lua: inverted? only the 1946 branch acts: removes brick walls 1026 at 32593-32601,32103 and creates walls 1025 at 32592,32104-32106 (closing those); no reset branch"
+  },
+  {
+    "name": "Kazordoon ladder trapdoor",
+    "aid": 2034,
+    "lever": [
+      32603,
+      31901,
+      4
+    ],
+    "links": [
+      {
+        "from": [
+          32605,
+          31902,
+          4
+        ],
+        "kind": "hole"
+      }
+    ],
+    "note": "kazordoon/ladder_lever.lua: stone floor 431 -> trapdoor 427 (floorchange down, leads to z 5); reverted when pulled back"
+  },
+  {
+    "name": "Kazordoon stones",
+    "aid": 2033,
+    "lever": [
+      32604,
+      31908,
+      3
+    ],
+    "walk": [
+      [
+        32604,
+        31904,
+        3
+      ],
+      [
+        32605,
+        31904,
+        3
+      ],
+      [
+        32604,
+        31905,
+        3
+      ],
+      [
+        32605,
+        31905,
+        3
+      ]
+    ],
+    "note": "kazordoon/stone_lever.lua: removes stones 1300-1303 (2x2 big stone); recreated when pulled back"
+  },
+  {
+    "name": "Ghostlands magic wall",
+    "aid": 2018,
+    "lever": [
+      32315,
+      31910,
+      12
+    ],
+    "walk": [
+      [
+        32259,
+        31891,
+        10
+      ]
+    ],
+    "note": "carlin/ghostlands_lever.lua: removes magic wall 1498; recreated when pulled back"
+  },
+  {
+    "name": "Ghostlands beholder magic wall",
+    "aid": 2026,
+    "lever": [
+      32212,
+      31888,
+      12
+    ],
+    "walk": [
+      [
+        32259,
+        31890,
+        10
+      ]
+    ],
+    "note": "carlin/ghostlands_beholder_lever.lua: removes magic wall 1498; recreated when pulled back"
+  },
+  {
+    "name": "Banshee seal secret trapdoor",
+    "aid": 2025,
+    "lever": [
+      32266,
+      31861,
+      11
+    ],
+    "links": [
+      {
+        "from": [
+          32266,
+          31860,
+          11
+        ],
+        "kind": "hole"
+      }
+    ],
+    "note": "carlin/banshee_seal_secret_lever.lua: removes magic wall 1498 and turns marble floor 407 into trapdoor 408 (floorchange down) on the same tile"
+  },
+  {
+    "name": "Senja magic walls",
+    "aid": 2039,
+    "lever": [
+      32180,
+      31633,
+      8
+    ],
+    "walk": [
+      [
+        32186,
+        31626,
+        8
+      ],
+      [
+        32187,
+        31626,
+        8
+      ],
+      [
+        32188,
+        31626,
+        8
+      ],
+      [
+        32189,
+        31626,
+        8
+      ]
+    ],
+    "note": "senja/magicwalls_lever.lua: removes magic walls 1498; the lever removes itself (one-time until restart)"
+  },
+  {
+    "name": "Behemoth Quest stones",
+    "aid": 2013,
+    "lever": [
+      33290,
+      31715,
+      12
+    ],
+    "walk": [
+      [
+        33295,
+        31677,
+        15
+      ],
+      [
+        33296,
+        31677,
+        15
+      ],
+      [
+        33297,
+        31677,
+        15
+      ],
+      [
+        33298,
+        31677,
+        15
+      ],
+      [
+        33299,
+        31677,
+        15
+      ]
+    ],
+    "note": "edron/behemoth_quest_lever.lua: removes stones 1304; recreated when pulled back"
+  },
+  {
+    "name": "Demon Helmet stone and portal",
+    "aid": 2012,
+    "lever": [
+      33330,
+      31591,
+      15
+    ],
+    "walk": [
+      [
+        33314,
+        31592,
+        15
+      ]
+    ],
+    "links": [
+      {
+        "from": [
+          33316,
+          31591,
+          15
+        ],
+        "kind": "teleport",
+        "to": [
+          33328,
+          31592,
+          14
+        ]
+      }
+    ],
+    "note": "edron/demon_helmet_lever.lua: removes red shrine stone 1355, creates magic forcefield 1387; destination from movements/map/edron/demon_helmet_exit.lua (aid 3091)"
+  },
+  {
+    "name": "Edron goblin cave stone",
+    "aid": 2014,
+    "lever": [
+      33172,
+      31896,
+      8
+    ],
+    "walk": [
+      [
+        33171,
+        31897,
+        8
+      ]
+    ],
+    "note": "edron/goblin_cave.lua: removes stone 1285; recreated when pulled back"
+  },
+  {
+    "name": "Draconia framework wall",
+    "aid": 2008,
+    "lever": [
+      32792,
+      31595,
+      7
+    ],
+    "walk": [
+      [
+        32792,
+        31581,
+        7
+      ]
+    ],
+    "note": "ab'dendriel/draconia_lever_key.lua: removes framework wall 1037; recreated when pulled back (no key check in script)"
+  },
+  {
+    "name": "Draconia stone",
+    "aid": 2007,
+    "lever": [
+      32792,
+      31579,
+      7
+    ],
+    "walk": [
+      [
+        32790,
+        31594,
+        7
+      ]
+    ],
+    "note": "ab'dendriel/draconia_stone_lever.lua: removes stone 1285; recreated when pulled back"
+  },
+  {
+    "name": "Ab'Dendriel wasp bridge",
+    "aid": 2001,
+    "lever": [
+      32625,
+      31698,
+      11
+    ],
+    "walk": [
+      [
+        32627,
+        31699,
+        10
+      ],
+      [
+        32628,
+        31699,
+        10
+      ],
+      [
+        32629,
+        31699,
+        10
+      ]
+    ],
+    "note": "ab'dendriel/wasp_lever.lua: inverted? pulling from 1945 turns drawbridge 1284 into water 493 (+dirt 4799/4797); pulling back restores the bridge, so the default map is likely open"
+  },
+  {
+    "name": "Netlios lava bridge",
+    "aid": 2009,
+    "lever": [
+      32698,
+      32120,
+      9
+    ],
+    "walk": [
+      [
+        32684,
+        32084,
+        9
+      ],
+      [
+        32685,
+        32084,
+        9
+      ],
+      [
+        32686,
+        32084,
+        9
+      ],
+      [
+        32687,
+        32084,
+        9
+      ]
+    ],
+    "note": "venore/netlios_lever.lua: pulling from 1945 turns lava 598 (+4809/4811) into drawbridge 1284; pulling from 1946 turns it back to lava"
+  },
+  {
+    "name": "Plains of Havoc stalagmites",
+    "aid": 2041,
+    "lever": [
+      32778,
+      32232,
+      8
+    ],
+    "walk": [
+      [
+        32780,
+        32231,
+        8
+      ]
+    ],
+    "note": "venore/poh_stone_lever.lua: removes stalagmites 387; recreated when pulled back"
+  },
+  {
+    "name": "Spike Sword bars",
+    "aid": 2011,
+    "lever": [
+      32602,
+      32094,
+      11
+    ],
+    "walk": [
+      [
+        32568,
+        32078,
+        12
+      ],
+      [
+        32569,
+        32078,
+        12
+      ]
+    ],
+    "note": "venore/spike_sword_secret_lever.lua: removes bars 1547; recreated when pulled back"
+  },
+  {
+    "name": "Triangle Tower entrance",
+    "aid": 2036,
+    "lever": [
+      32573,
+      32121,
+      7
+    ],
+    "walk": [
+      [
+        32566,
+        32119,
+        7
+      ]
+    ],
+    "note": "venore/triangle_tower_lever_entrance.lua: removes brick wall 1025 (and 1025->1029 at 32566,32118); recreated when pulled back"
+  }
+]

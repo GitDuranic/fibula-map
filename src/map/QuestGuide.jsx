@@ -8,7 +8,7 @@ import { MonsterIcon } from './MonsterWindow.jsx';
 import DialogBuilder, { DialogView } from './DialogBuilder.jsx';
 import { ItemPicker } from './QuestWindow.jsx';
 import { KINDS, CHEST_ICON, KEY_ICON, keyDoor, stepPos, stepTitle, currentIndex, bringList } from './engine/questguide.js';
-import { fmtTime, plateText } from './RoutePanel.jsx';
+import { fmtTime, needText } from './RoutePanel.jsx';
 import { charKey } from './engine/chars.js';
 
 // An NPC's outfit, fitted into a 32x32 slot like an item icon (13f-0b).
@@ -421,7 +421,7 @@ export default function QuestGuide({ world, guide, error, ed, editStep, setEditS
                           {c.items.map(([id, n2], j) => <div className="tm-slot" key={j} title={world.itemName(id)}><ItemIcon world={world} id={id} count={n2} /></div>)}
                         </div>
                       )}
-                      {l?.plates?.length > 0 && <div className="tm-route-plate">Needs {l.plates.map(plateText).join(', and ')}</div>}
+                      {l?.plates?.length > 0 && <div className="tm-route-plate">{l.plates.map(needText).join('; ')}</div>}
                       {(l?.error || (i === cur && pos && onRouteTo)) && (
                         <div className="tm-step-foot">
                           {l?.error && <span className="tm-step-leg-err" title={why}>no route from the step before</span>}

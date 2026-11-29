@@ -42,7 +42,7 @@ export function stepTime(ground, speed, diagonal = false) {
 // The time of one path entry ([x, y, z, how, ground, ground2, passage]) for a speed.
 // how: 'start' | 'walk' | 'diagonal' | 'npc' | 'onto' | 'use' | link kind.
 function entryTime([, , , how, ground, ground2], speed) {
-  if (how === 'start' || how === 'onto' || how === 'use') return 0; // the move is counted on the landing entry
+  if (how === 'start' || how === 'onto' || how === 'use' || how === 'lever') return 0; // the move is counted on the landing entry
   if (how === 'npc') return PASSAGE_MS;
   if (how === 'levitate' || how === 'parcels') return CLIMB_MS[how] + stepTime(ground, speed);
   let t = stepTime(ground, speed, how === 'diagonal');
@@ -75,7 +75,7 @@ export function routeTools(path) {
 export function joinRoutes(legs, name) {
   const seen = new Set(), plates = [];
   for (const p of legs.flatMap((l) => l.plates || [])) {
-    const k = JSON.stringify(p.plates);
+    const k = JSON.stringify([p.n, p.plates, p.lever]);
     if (!seen.has(k)) { seen.add(k); plates.push(p); }
   }
   return {
@@ -113,7 +113,7 @@ export function routeLegs(path, speed) {
     }
     if (!walk) legs.push((walk = { kind: 'walk', from: prev.slice(0, 3), to: null, steps: 0, floors: 0, teleports: 0, levitate: 0, parcels: 0, time: 0 }));
     walk.to = e.slice(0, 3);
-    if (e[3] === 'onto' || e[3] === 'use') continue; // part of the next move
+    if (e[3] === 'onto' || e[3] === 'use' || e[3] === 'lever') continue; // part of the next move (lever: pulled here, slice 20a)
     walk.steps++;
     walk.time += entryTime(e, speed);
     if (e[3] === 'teleport') walk.teleports++;
@@ -246,7 +246,7 @@ export function routerMain() {
         const kind = linksJson.kinds[k], s = tileIndex(x, y, z), d = tileIndex(tx, ty, tz);
         if (s < 0 || d < 0) continue;
         mark(s); mark(d); plateLink.set(s, i);
-        if (kind === 'step') { stepLinks.set(s, [d, H.step, i]); flags[s] |= 1; }
+        if (kind === 'step' || kind === 'teleport') { stepLinks.set(s, [d, H[kind], i]); flags[s] |= 1; } // (a lever's forcefield, slice 20a)
         else { if (!useLinks.has(s)) useLinks.set(s, []); useLinks.get(s).push([d, H[kind], i]); flags[s] |= 2; }
       }
     });
@@ -421,7 +421,7 @@ export function routerMain() {
       heap.pop();
       const k = heap.k, cost = g[k];
       if (heap.p > cost + hc[k] + 1e-6) continue; // an outdated entry
-      if (k === goal) return { ...pathTo(k, passages), expanded };
+      if (k === goal) return { ...pathTo(k, passages), expanded, cost }; // cost: what the search minimised (slice 20a compares)
       if (++expanded > 6000000) return { error: 'No route found (searched too far).' };
       if (cancelled && (expanded & 0xffff) === 0) {
         await new Promise((r) => setTimeout(r, 0));
@@ -478,6 +478,10 @@ export function routerMain() {
 
   // The path to compact tile k: [[x, y, z, how, ground, ground2, passage, cut]], start first (see routeTime).
   // cut: the tool to cut a way through that tile first ('scythe', 'machete'), else left out.
+  // The passages a route uses (indices in W.plates, in the order met): used, and plates [{ n, plates, helpers, lever }].
+  function plateInfo(used) {
+    return { used, plates: used.map((i) => { const p = W.plates[i]; return { n: p.n, plates: p.plates, helpers: p.helpers, lever: p.lever }; }) };
+  }
   function pathTo(k, passages) {
     const { X, Y, Z, prev, how, via, viaHow, pas, bytes } = W;
     const groundAt = (c) => bytes[tileIndex(X[c], Y[c], Z[c])] * 2 || 100;
@@ -505,8 +509,7 @@ export function routerMain() {
       if (W.plateWalk.has(t) && hw !== 'start') used.add(W.plateWalk.get(t));
       if (W.plateLink.has(t) && (hw === 'onto' || hw === 'use') && path[i + 1] && path[i + 1][2] !== z) used.add(W.plateLink.get(t));
     }
-    const plates = [...used].map((i) => { const p = W.plates[i]; return { n: p.n, plates: p.plates, helpers: p.helpers }; });
-    return { path, steps: path.filter((e) => !['start', 'npc', 'onto', 'use'].includes(e[3])).length, gold, plates };
+    return { path, steps: path.filter((e) => !['start', 'npc', 'onto', 'use', 'lever'].includes(e[3])).length, gold, ...plateInfo([...used]) };
   }
 
   // Every message replaces the cheapest search that may be running (it stops at its next pause).
@@ -546,9 +549,43 @@ export function routerMain() {
         if (pw !== undefined) return !plateOpen(pw);
         const d = !doors.all && W.lockedAt.get(t); return !!d && !open.has(unit(d)) && !free.has(`${d[1]},${d[2]},${d[3]}`);
       };
+      // Levers (slice 20a): passages with helpers 0 and a lever, open to everyone. A route through one goes to the
+      // lever first: from the start to next to the lever with that passage closed, then on with it open (pulled: levers
+      // pulled on the way already). No way to the lever without it: the route doesn't use it.
+      const solve = async (a, b, cheap, cancelled, closed = new Set(), pulled = new Set(), depth = 0) => {
+        const opn = (i) => plateOpen(i) && !closed.has(i);
+        const lk = (t) => { const pw = W.plateWalk.get(t); return pw !== undefined ? !opn(pw) : locked(t); };
+        const r = await route(a, b, speed, level, climb, cheap, lk, cancelled, opn);
+        if (!r.path || depth > 6) return r;
+        const li = r.used.find((i) => W.plates[i].lever && !pulled.has(i));
+        if (li === undefined) return r;
+        const [lx, ly, lz] = W.plates[li].lever, closed2 = new Set([...closed, li]);
+        let legA = null;
+        for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const t = tileIndex(lx + dx, ly + dy, lz);
+          if (t < 0 || !speedAt(lx + dx, ly + dy, lz) || (W.flags[t] & 1) || W.plateWalk.has(t)) continue;
+          const x = await solve(a, [lx + dx, ly + dy, lz], cheap, cancelled, closed2, pulled, depth + 1);
+          if (x.cancelled) return x;
+          if (x.path) { legA = x; break; }
+        }
+        if (!legA) return solve(a, b, cheap, cancelled, closed2, pulled, depth + 1);
+        const at = legA.path[legA.path.length - 1].slice(0, 3);
+        const legB = await solve(at, b, cheap, cancelled, closed, new Set([...pulled, li]), depth + 1);
+        if (!legB.path) return legB.cancelled ? legB : solve(a, b, cheap, cancelled, closed2, pulled, depth + 1);
+        // Got to the lever without its way and on without it too (the lever stands beyond what it opens): no lever.
+        const without = await solve(a, b, cheap, cancelled, closed2, pulled, depth + 1);
+        if (without.cancelled || !legB.used.includes(li)) return without;
+        // Going round without the lever can still be quicker than the walk to the lever and back.
+        if (without.path && without.cost <= legA.cost + legB.cost) return without;
+        return {
+          cost: legA.cost + legB.cost,
+          path: [...legA.path, [...at, 'lever'], ...legB.path.slice(1)], steps: legA.steps + legB.steps, gold: legA.gold + legB.gold,
+          ...plateInfo([...new Set([...legA.used, li, ...legB.used])]),
+        };
+      };
       if (type === 'cheapest') {
         // Least gold, then fastest. Asked after the fastest route is shown; lets other messages in now and then.
-        const cheap = await route(a, b, speed, level, climb, true, locked, () => current !== mine, plateOpen);
+        const cheap = await solve(a, b, true, () => current !== mine);
         self.postMessage({ id, ...cheap, ms: Math.round(performance.now() - t0) });
         return;
       }
@@ -557,7 +594,7 @@ export function routerMain() {
         self.postMessage({ id, error: 'No route found: these two places are not connected.', ms: Math.round(performance.now() - t0) });
         return;
       }
-      const fast = await route(a, b, speed, level, climb, false, locked, null, plateOpen);
+      const fast = await solve(a, b, false, null);
       if (fast.error) {
         // Would it go with all doors open? Then tell which locked doors are in the way.
         let lockedOnPath;

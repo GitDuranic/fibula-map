@@ -112,6 +112,12 @@ const teleports = []; // [x, y, z, to x, to y, to z]: items with a teleport dest
 const DOOR_LISTS = doorLists(DATA);
 const lockedDoors = [], keys71 = new Map();
 const pickSpots = []; // [x, y, z]: hidden mud holes, opened with a pick (lib/walk.js PICK_GROUNDS)
+// Levers that open a way (slice 20a, tools/data/lever-passages.json): found on the map by their action id.
+let leverPassages = [];
+try { leverPassages = JSON.parse(fs.readFileSync('tools/data/lever-passages.json', 'utf8')); } catch {}
+const LEVER_IDS = new Set([1945, 1946]);
+const leverAids = new Set(leverPassages.flatMap((p) => [].concat(p.aid)));
+const leverSpots = new Map(); // action id -> [[x, y, z]]
 const floors = Array.from({ length: 16 }, () => new Map());
 const usedItems = new Set();
 const missing = new Map();
@@ -163,6 +169,7 @@ log('Reading map');
         if (a.tele) teleports.push([...pos, ...a.tele]);
         if (DOOR_LISTS.locked.has(sid)) lockedDoors.push({ pos, sid, num: a.keyhole || a.actionId || 0 });
         if (PICK_GROUNDS.has(sid) && PICK_ACTION_IDS.has(a.actionId)) pickSpots.push(pos);
+        if (LEVER_IDS.has(sid) && leverAids.has(a.actionId)) { if (!leverSpots.has(a.actionId)) leverSpots.set(a.actionId, []); leverSpots.get(a.actionId).push(pos); }
         if (DOOR_LISTS.keys.has(sid) && (a.keyNumber || a.actionId) && !keys71.has(a.keyNumber || a.actionId)) keys71.set(a.keyNumber || a.actionId, sid);
         addItem(sid, a.count);
         return true; // look inside containers too (keys in chests)
@@ -259,7 +266,7 @@ const walkBytes = [];
 // walkable here; the router keeps them closed unless the route asks for helpers.
 let platePassages = [];
 try { platePassages = JSON.parse(fs.readFileSync('tools/data/plate-passages.json', 'utf8')); } catch {}
-const plateWalk = new Set(platePassages.flatMap((p) => (p.walk || []).map((t) => t.join(','))));
+const plateWalk = new Set([...platePassages, ...leverPassages].flatMap((p) => (p.walk || []).map((t) => t.join(','))));
 const speeds = new Map();
 const walkTiles = []; // [x, y, z] of every walkable tile, for the climb spots
 // Walkable tiles you first cut a way through (wheat: scythe, jungle grass: machete): [x, y, z, tool index in CUT_TOOLS].
@@ -284,22 +291,44 @@ for (let z = 0; z < 16; z++) {
 for (const [x, y, z] of pickSpots) walk.addPick(x, y, z);
 // links.json "plates": [{ n name, plates [[x,y,z]], helpers, walk [[x,y,z]], links [[x,y,z, tx,ty,tz, kind]] }] for this
 // map (spots whose tiles aren't on the map are left out).
+// Levers (slice 20a) go in the same list with helpers 0 and "lever": [x, y, z] (the first lever found by its action id,
+// else the hand-given "lever" spot when a lever stands there; the old 7.1 map has other action ids).
 const plates = [];
-for (const p of platePassages) {
-  if (!p.plates.every(([x, y, z]) => tileAt(x, y, z))) { log(`Plate passage ${p.name}: plate not on this map, left out`); continue; }
+const passageLinks = (p) => {
   const links = [];
   for (const l of p.links || []) {
     const [x, y, z] = l.from;
-    // Already a way down there on this map (the old 7.1 map has the Mintwallin grate placed for good): free, no plate.
+    // Already a way there on this map (the old 7.1 map has the Mintwallin grate placed for good): free, no plate.
     if (walk.links.some((w) => w[0] === x && w[1] === y && w[2] === z)) continue;
-    const to = l.kind === 'grate' ? (tileAt(x, y, z + 1) ? [x, y, z + 1] : null) : walk.down(x, y, z);
-    if (to) links.push([x, y, z, ...to, LINK_KINDS.indexOf(l.kind === 'grate' ? 'grate' : 'step')]);
+    // grate: straight down; ladder: up; teleport (a forcefield a lever makes): to its "to"; hole, stairs: down.
+    const to = l.kind === 'grate' ? (tileAt(x, y, z + 1) ? [x, y, z + 1] : null) : l.kind === 'ladder' ? walk.up(x, y, z)
+      : l.kind === 'teleport' ? (l.to && tileAt(...l.to) ? l.to : null) : walk.down(x, y, z);
+    if (to) links.push([x, y, z, ...to, LINK_KINDS.indexOf(['grate', 'ladder', 'teleport'].includes(l.kind) ? l.kind : 'step')]);
   }
-  const walkTiles = (p.walk || []).filter(([x, y, z]) => walk.groundSpeedAt(x, y, z));
+  return links;
+};
+// Tiles it opens that are closed on this map (some levers start open: nothing to do there).
+const passageWalk = (p) => (p.walk || []).filter(([x, y, z]) => !walk.speedAt(x, y, z) && walk.groundSpeedAt(x, y, z));
+for (const p of platePassages) {
+  if (!p.plates.every(([x, y, z]) => tileAt(x, y, z))) { log(`Plate passage ${p.name}: plate not on this map, left out`); continue; }
+  const links = passageLinks(p), walkTiles = passageWalk(p);
   if (!links.length && !walkTiles.length) { log(`Plate passage ${p.name}: nothing to open on this map, left out`); continue; }
   plates.push({ n: p.name, plates: p.plates, helpers: p.helpers, walk: walkTiles, links });
 }
 log(`Plate passages: ${plates.length}`);
+let leverCount = 0;
+for (const p of leverPassages) {
+  const found = [].concat(p.aid).flatMap((a) => leverSpots.get(a) || []);
+  const given = p.lever && (tileAt(...p.lever) || []).some((v) => LEVER_IDS.has(itemInfo.toServer.get(Array.isArray(v) ? v[0] : v))) ? [p.lever] : [];
+  const lever = found[0] || given[0];
+  if (!lever) { log(`Lever ${p.name}: no lever on this map, left out`); continue; }
+  const links = passageLinks(p), walkTiles = passageWalk(p);
+  if (!links.length && !walkTiles.length) { log(`Lever ${p.name}: already open on this map (or nothing there), left out`); continue; }
+  plates.push({ n: p.name, plates: [], lever, helpers: 0, walk: walkTiles, links });
+  leverCount++;
+  log(`Lever ${p.name}: lever ${lever.join(',')}${found.length > 1 ? ` (${found.length} levers)` : ''}, ${walkTiles.length} tiles, ${links.length} floor changes`);
+}
+log(`Lever passages: ${leverCount}`);
 log(`Pick spots: ${pickSpots.length}`);
 fs.writeFileSync(path.join(OUT, 'walk.bin'), Buffer.concat(walkBytes.map((b) => Buffer.from(b))));
 log(`Cut-through tiles: ${CUT_TOOLS.map((t, k) => `${cuts.filter((e) => e[3] === k).length} ${t}`).join(', ')}`);

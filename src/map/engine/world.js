@@ -482,7 +482,7 @@ export class World {
       this.links.plateAt = new Map();
       this.links.plateLinks = new Map();
       for (const p of this.links.plates) {
-        for (const t of [...p.plates, ...p.walk, ...p.links]) this.links.plateAt.set(`${t[0]},${t[1]},${t[2]}`, p);
+        for (const t of [...p.plates, ...(p.lever ? [p.lever] : []), ...p.walk, ...p.links]) this.links.plateAt.set(`${t[0]},${t[1]},${t[2]}`, p);
         for (const l of p.links) this.links.plateLinks.set(`${l[0]},${l[1]},${l[2]}`, l);
       }
       return this.links;
