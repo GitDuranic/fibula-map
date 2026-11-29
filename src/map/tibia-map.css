@@ -147,6 +147,7 @@
 .tm-result.tm-active { background: rgba(255, 255, 255, .12); color: #fff; }
 .tm-result-kind { flex: none; color: #8a8a8a; }
 .tm-town { color: #8a8a8a; }
+.tm-spawn-time { margin: 2px 0 4px; color: #9fd3ff; } /* the spawn timers' colour on the map */
 
 /* client-style scrollbars, as in the house planner (Chromium/Safari); Firefox falls back to a thin dark bar */
 .tm-window-body, .tm-results { scrollbar-width: thin; scrollbar-color: #5a5a5a #2b2b2b; }

@@ -629,7 +629,8 @@ log(`Passages: ${passages.length} (${new Set(passages.map((p) => p[0])).size} NP
 
 // ---------- monsters ----------
 // monsters.json: { kinds: [{ n name, hp, xp, img [x,y,w,h] in monsters.png, d displacement, loot [[client id, max count]] }],
-//                  spawns: [[x, y, z, kind, amount, radius, group]] }   (group: spawn points within 10 tiles, same floor)
+//                  spawns: [[x, y, z, kind, amount, radius, group, time]] }   (group: spawn points within 10 tiles, same floor;
+//                  time: the spawn file's spawntime in seconds)
 // 7.1 spawns from --spawn; stats, outfits and loot from the TVP monster files for now. No drop chances (see the doc).
 log('Reading monsters');
 const mons = loadMonsters({ spawnFile: SPAWN, monsterDir: path.join(DATA, 'monster') });
@@ -658,7 +659,7 @@ const kindsOut = mons.kinds.map((m, i) => {
   }).filter(Boolean);
   return { n: m.name, hp: m.hp, xp: m.xp, img, d: disp ? [disp.x, disp.y] : [0, 0], loot };
 });
-const spawnsOut = mons.spawns.map((sp, i) => [sp.x, sp.y, sp.z, sp.kind, sp.amount, sp.radius, spawnGroup[i]]);
+const spawnsOut = mons.spawns.map((sp, i) => [sp.x, sp.y, sp.z, sp.kind, sp.amount, sp.radius, spawnGroup[i], sp.time]);
 writePng(path.join(OUT, 'monsters.png'), monSheetW, monSheetH, monSheet);
 fs.writeFileSync(path.join(OUT, 'monsters.json'), JSON.stringify({ kinds: kindsOut, spawns: spawnsOut }));
 {

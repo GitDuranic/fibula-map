@@ -224,9 +224,11 @@ export class World {
 
   // Loads monsters.json and monsters.png (older data without them: no monsters).
   //   monKinds: [{ n, hp, xp, img, d, loot: [[item id, max count]] }]
-  //   spawnPoints: [{ p: [x, y, z], kind, amount, radius, group }]
+  //   spawnPoints: [{ p: [x, y, z], kind, amount, radius, group, time }] (time: the spawn time in seconds, or null
+  //     in data converted before it was kept)
   //   monMarkers: what the map draws zoomed out: monsters of one kind in one spawn group within MARKER_JOIN tiles
-  //     of each other (chained) are one marker { p (the point nearest their middle), kind, count, points, group }.
+  //     of each other (chained) are one marker { p (the point nearest their middle), kind, count, points, group,
+  //     time: [shortest, longest] spawn time of its points, or null }.
   //   spawnGroups: Map(group -> { kinds: Map(kind -> count), points })
   // An NPC's conversation (talk/<npc.t>.json, see tools/lib/talk.js), fetched once per script.
   talk(name) {
@@ -246,7 +248,7 @@ export class World {
     } catch { data = { kinds: [], spawns: [] }; sheet = null; }
     this.monKinds = data.kinds;
     this.monSheet = sheet;
-    this.spawnPoints = data.spawns.map(([x, y, z, kind, amount, radius, group]) => ({ p: [x, y, z], kind, amount, radius, group }));
+    this.spawnPoints = data.spawns.map(([x, y, z, kind, amount, radius, group, time]) => ({ p: [x, y, z], kind, amount, radius, group, time: time || null }));
     const MARKER_JOIN = 3;
     const groups = new Map();
     for (const sp of this.spawnPoints) {
@@ -272,7 +274,9 @@ export class World {
           }
           const mx = cl.reduce((a, q) => a + q.p[0], 0) / cl.length, my = cl.reduce((a, q) => a + q.p[1], 0) / cl.length;
           const mid = cl.reduce((b, q) => (Math.hypot(q.p[0] - mx, q.p[1] - my) < Math.hypot(b.p[0] - mx, b.p[1] - my) ? q : b));
-          markers.push({ p: mid.p, kind, count: cl.reduce((a, q) => a + q.amount, 0), points: cl, group: first.group });
+          const times = cl.map((q) => q.time).filter(Boolean);
+          const time = times.length ? [Math.min(...times), Math.max(...times)] : null;
+          markers.push({ p: mid.p, kind, count: cl.reduce((a, q) => a + q.amount, 0), points: cl, group: first.group, time });
         }
       }
     }

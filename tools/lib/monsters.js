@@ -27,7 +27,8 @@ export function parseMonster(xml) {
   };
 }
 
-// Returns { kinds: [monster + { key }], spawns: [{ x, y, z, kind (index), amount, radius }], missing: [names] }.
+// Returns { kinds: [monster + { key }], spawns: [{ x, y, z, kind (index), amount, radius, time }], missing: [names] }.
+// time: the spawn's spawntime in seconds (how long the server waits before a killed monster comes back).
 // Spawn names are matched to monster files case-insensitively.
 export function loadMonsters({ spawnFile, monsterDir }) {
   const index = new Map();
@@ -50,7 +51,7 @@ export function loadMonsters({ spawnFile, monsterDir }) {
   for (const m of spawn.matchAll(/<tvpspawn\s+([^>]*?)\/>/g)) {
     const a = attrs(m[1]);
     if (!a.monstername) continue;
-    spawns.push({ x: +a.centerx, y: +a.centery, z: +a.centerz, kind: kindOf(a.monstername), amount: +(a.amount || 1), radius: +(a.radius || 0) });
+    spawns.push({ x: +a.centerx, y: +a.centery, z: +a.centerz, kind: kindOf(a.monstername), amount: +(a.amount || 1), radius: +(a.radius || 0), time: +(a.spawntime || 0) });
   }
   return { kinds, spawns, missing: [...missing] };
 }

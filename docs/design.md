@@ -706,6 +706,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
   - Clicking a loot item opens its item window (who sells and buys it); the monster window stays open.
   - **A spawn with more than one kind** lists them at the top ("In this spawn": outfit, name, total count; click to switch) plus "All loot in this spawn": every item any of them drops, with the highest max count and who drops it, e.g. "meat (troll, wolf), up to 2".
   - The monsters of the chosen kind in that spawn group (or all of them) get a white frame on the map.
+- **Spawn timers (Ryndean, 2026-11-29: "All spawns for monsters have a timer in seconds in the map files but we're not presenting it ... in settings make an option to turn off spawn timer (on by default)"; then "I prefer the spawn timer in seconds"):**
+  - The spawn file's `spawntime` (seconds; how long a killed monster takes to come back) is drawn above the monsters as "600s", in the outlined font in light blue (`SPAWN_TIME_COLOR`), placed like an NPC's name.
+  - Markers (zoom 16–32): one label per marker. A marker joining spawn points with different times shows the range, "500-750s" (about 120 kind-and-group pairs on each map have more than one time).
+  - One per tile (from zoom 64): one label per spawn point, above the top row of its formation, centred on that row (`labelSpot`), so it doesn't cover the spawn's own monsters. The monster search draws the label above the ring.
+  - Settings: "Show on the map" -> **Spawn timers**, on by default, kept in the browser (`tm-show-spawn-times`, '0' when turned off).
+  - The monster window shows "Spawn time: 600 seconds" (or "500 to 750 seconds") for the chosen kind in that spawn, whatever the setting.
+  - Data converted before spawn times were kept has no 8th spawn field: no labels and no window line.
 - **NPCs underground** were already only drawn on their own floor (`npcFrame`), so they don't show through the ground on the surface. Nothing to change.
 - Seen in the browser near 32463,32242 (Troll 8x + Wolf 3x in one group): "3x" and "5x" markers at zoom 32, the window with both kinds, all loot, and at zoom 64 the 3 wolves and 5 trolls each on a tile.
 - Note: at zoom 16–32 the sprites are at their game size, so small monsters (wolves, rats) are easy to miss. Monster search (6d) will draw them bigger.
@@ -713,7 +720,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 ### Slice 6a: monster data (built 2026-11-13)
 - **monsters.json + monsters.png** (`tools/lib/monsters.js`), written by the converter:
   - `kinds`: [{ n name, hp, xp, img [x, y, w, h] in monsters.png, d displacement, loot [[client id, max count]] }]
-  - `spawns`: [[x, y, z, kind, amount, radius, group]]
+  - `spawns`: [[x, y, z, kind, amount, radius, group, time]] (time: the spawn file's `spawntime` in seconds, added 2026-11-29)
 - **Spawns:** from the 7.1 spawn file (`--spawn`): 3,941 spawn points, 10,103 creatures, 71 kinds. Names are matched to the TVP monster files case-insensitively; all 71 have one.
 - **Stats, outfits and loot** come from the TVP monster files (7.6 stand-ins). Outfits are drawn facing south with their colours, as for NPCs; all 71 have one.
 - **Loot:** the items and their max count. Two lines of the same item are added up (dragon gold coin 60 + 45 = up to 105).

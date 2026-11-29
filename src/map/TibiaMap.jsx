@@ -410,6 +410,22 @@ const SPIRAL = (() => {
   return out.sort((a, b) => ring(a) - ring(b) || turn(a) - turn(b));
 })();
 
+// Spawn timers (Settings, Ryndean, 2026-11-29): the spawn time from the map's spawn file, how long a killed monster
+// takes to come back, drawn above the monsters in seconds, as in the file ("600s"; Ryndean prefers seconds). One
+// label per marker zoomed out (a marker joining spawn points with different times shows both: "500-750s"), and
+// zoomed in one per spawn point, above its formation (so it doesn't cover the spawn's own monsters).
+const SPAWN_TIME_COLOR = '#9fd3ff';
+const spawnTimeText = (time) => (!time ? '' : time[0] === time[1] ? `${time[0]}s` : `${time[0]}-${time[1]}s`);
+// Where the label goes: centred above the outfit, as an NPC's name.
+const labelTop = (r, fs) => Math.round(Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs);
+// Zoomed in, the tile (offset from the spawn's home tile) whose monster the label goes over: the formation's top row,
+// centred on it.
+function labelSpot(spots, amount) {
+  const used = spots.slice(0, Math.max(1, Math.min(amount, spots.length)));
+  const top = Math.min(...used.map(([, dy]) => dy)), row = used.filter(([, dy]) => dy === top).map(([dx]) => dx);
+  return [(Math.min(...row) + Math.max(...row)) / 2, top];
+}
+
 // Monsters on the surface floors below the one you're on, down to the ground floor (7): drawn faded, unless a floor
 // drawn above them covers them (user 2026-11-25: going up a floor, the ground floor's monsters disappeared).
 const monBelow = (m, v, world) => {
@@ -419,8 +435,9 @@ const monBelow = (m, v, world) => {
   return f && !covered(world, f, nz, v) ? f : null;
 };
 
-// The monsters to draw for view v, back to front: [{ kind, f: [x, y], count, group, below }] (below: on a floor
-// under yours, drawn faded, behind the others).
+// The monsters to draw for view v, back to front: [{ kind, f: [x, y], count, group, below, time, lf }] (below: on a
+// floor under yours, drawn faded, behind the others; time: [shortest, longest] spawn time for its label, or null;
+// lf: where the label goes, if not over f).
 function visibleMonsters(world, v, left, top, right, bottom) {
   if (v.zoom < MONSTERS_FROM || !world.monMarkers) return [];
   const out = [], inView = (x, y, m) => x >= left - m && x <= right + m && y >= top - m && y <= bottom + m;
@@ -434,16 +451,18 @@ function visibleMonsters(world, v, left, top, right, bottom) {
   if (v.zoom < MONSTERS_SPLIT) {
     for (const mk of world.monMarkers) {
       const at = place(mk);
-      if (at && inView(at.f[0], at.f[1], 3)) out.push({ kind: mk.kind, f: at.f, count: mk.count, group: mk.group, below: at.below });
+      if (at && inView(at.f[0], at.f[1], 3)) out.push({ kind: mk.kind, f: at.f, count: mk.count, group: mk.group, below: at.below, time: mk.time });
     }
   } else {
     for (const sp of world.spawnPoints) {
       const at = place(sp);
       if (!at || !inView(at.f[0], at.f[1], sp.radius + 3)) continue;
       const spots = SPIRAL.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= sp.radius);
+      const [lx, ly] = labelSpot(spots, sp.amount);
       for (let i = 0; i < sp.amount; i++) {
         const [dx, dy] = spots[i % spots.length];
-        out.push({ kind: sp.kind, f: [at.f[0] + dx, at.f[1] + dy], count: 1, group: sp.group, below: at.below });
+        const time = i === 0 && sp.time ? [sp.time, sp.time] : null;
+        out.push({ kind: sp.kind, f: [at.f[0] + dx, at.f[1] + dy], count: 1, group: sp.group, below: at.below, time, lf: [at.f[0] + lx, at.f[1] + ly] });
       }
     }
   }
@@ -452,23 +471,27 @@ function visibleMonsters(world, v, left, top, right, bottom) {
 
 // Monster search (6d): every monster of the searched kind, on every floor and at every zoom, drawn bigger with a
 // gold ring, so they stand out; the ones on other floors fainter. Markers as at zoom 16-32 (with "3x"), split per
-// tile from MONSTERS_SPLIT as usual. [{ kind, p: [x, y, z], f: frame position, count, group, here }]
+// tile from MONSTERS_SPLIT as usual. [{ kind, p: [x, y, z], f: frame position, count, group, here, time, lf }]
 const SEARCH_SCALE = 1.5, SEARCH_OTHER_FLOOR = 0.55;
 function searchedMonsters(world, v, kind, left, top, right, bottom) {
   if (kind == null || !world.monMarkers) return [];
   const fr = (x, y, z) => (v.z <= 7 && z <= 7 ? [x - (v.z - z), y - (v.z - z)] : [x, y]);
   const out = [], m = 4;
-  const add = (x, y, z, count, group) => {
-    const f = fr(x, y, z);
-    if (f[0] >= left - m && f[0] <= right + m && f[1] >= top - m && f[1] <= bottom + m) out.push({ kind, p: [x, y, z], f, count, group, here: z === v.z });
+  const add = (x, y, z, count, group, time, lp) => {
+    const f = fr(x, y, z), lf = lp ? fr(...lp, z) : null;
+    if (f[0] >= left - m && f[0] <= right + m && f[1] >= top - m && f[1] <= bottom + m) out.push({ kind, p: [x, y, z], f, count, group, here: z === v.z, time, lf });
   };
   if (v.zoom < MONSTERS_SPLIT) {
-    for (const mk of world.monMarkers) if (mk.kind === kind) add(mk.p[0], mk.p[1], mk.p[2], mk.count, mk.group);
+    for (const mk of world.monMarkers) if (mk.kind === kind) add(mk.p[0], mk.p[1], mk.p[2], mk.count, mk.group, mk.time);
   } else {
     for (const sp of world.spawnPoints) {
       if (sp.kind !== kind) continue;
       const spots = SPIRAL.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= sp.radius);
-      for (let i = 0; i < sp.amount; i++) { const [dx, dy] = spots[i % spots.length]; add(sp.p[0] + dx, sp.p[1] + dy, sp.p[2], 1, sp.group); }
+      const [lx, ly] = labelSpot(spots, sp.amount);
+      for (let i = 0; i < sp.amount; i++) {
+        const [dx, dy] = spots[i % spots.length];
+        add(sp.p[0] + dx, sp.p[1] + dy, sp.p[2], 1, sp.group, i === 0 && sp.time ? [sp.time, sp.time] : null, [sp.p[0] + lx, sp.p[1] + ly]);
+      }
     }
   }
   // Other floors first, this floor on top; back to front.
@@ -671,6 +694,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const housePlayers = useRef([]);
   const [houseNote, setHouseNote] = useState(null); // why there are none (no house list on this map, database not reachable)
   const setShowRefresh = (on) => { try { localStorage.setItem('tm-show-refresh', on ? '1' : '0'); } catch { /* private mode */ } setShowRefreshState(on); };
+  // Spawn timers (Settings, Ryndean, 2026-11-29): each spawn's spawn time above its monsters; on unless turned off, kept
+  // in the browser; draw() reads the ref.
+  const [showSpawnTimes, setShowSpawnTimesState] = useState(() => { try { return localStorage.getItem('tm-show-spawn-times') !== '0'; } catch { return true; } });
+  const showSpawnTimesRef = useRef(showSpawnTimes);
+  showSpawnTimesRef.current = showSpawnTimes;
+  const setShowSpawnTimes = (on) => { try { localStorage.setItem('tm-show-spawn-times', on ? '1' : '0'); } catch { /* private mode */ } setShowSpawnTimesState(on); };
   const [locName, setLocName] = useState(''); // the name being typed for "Add location here"
   // The quest panel left of the map (13f-0; the list from 13b, the slice 12 checklist in development): open until
   // closed, remembered in the browser.
@@ -1252,7 +1281,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
 
     // Monsters on this floor (6b), under the doors' keys and the NPCs: outfit, and "3x" for a marker of several.
-    // The monsters of the spawn whose window is open get a white frame.
+    // The monsters of the spawn whose window is open get a white frame. Spawn timers (Settings) above them.
     if (world.monSheet && !flying) {
       const km = Math.max(1, Math.round(window.devicePixelRatio || 1)), fsm = Math.max(km, Math.round(s / 32));
       const ms = visibleMonsters(world, v, left, top, right, bottom).filter((m) => m.kind !== monSearch.current), msel = selectedMon.current;
@@ -1280,6 +1309,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         drawText(ctx, world.font, t, 0, 0, '#ffffff');
         ctx.restore();
       }
+      const timers = showSpawnTimesRef.current;
+      if (timers) {
+        for (const m of ms) {
+          const t = spawnTimeText(m.time), kd2 = world.monKinds[m.kind];
+          if (!t || !kd2.img) continue;
+          const r = npcRect(kd2, m.lf || m.f, ox, oy, s, km), w = textWidth(world.font, t) * fsm;
+          ctx.save();
+          if (m.below) ctx.globalAlpha = NPC_ELSEWHERE_ALPHA;
+          ctx.translate(Math.round(r.cx - w / 2), labelTop(r, fsm));
+          ctx.scale(fsm, fsm);
+          drawText(ctx, world.font, t, 0, 0, SPAWN_TIME_COLOR);
+          ctx.restore();
+        }
+      }
       // The searched kind (6d): bigger, with a gold ring, on every floor (other floors fainter).
       const found = searchedMonsters(world, v, monSearch.current, left, top, right, bottom);
       for (const m of found) {
@@ -1299,6 +1342,17 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           ctx.translate(Math.round(r.cx + r.r - w), Math.round(r.cy + r.r - 10 * fsr));
           ctx.scale(fsr, fsr);
           drawText(ctx, world.font, t, 0, 0, '#ffffff');
+          ctx.restore();
+        }
+        const tt = timers ? spawnTimeText(m.time) : '';
+        if (tt) {
+          const rl = m.lf ? searchedRect(kd2, m.lf, ox, oy, s, km) : r;
+          const fsr = Math.max(km, Math.round(rl.sc)), w = textWidth(world.font, tt) * fsr;
+          ctx.imageSmoothingEnabled = false;
+          ctx.save();
+          ctx.translate(Math.round(rl.cx - w / 2), Math.round(rl.cy - rl.r - 14 * fsr));
+          ctx.scale(fsr, fsr);
+          drawText(ctx, world.font, tt, 0, 0, SPAWN_TIME_COLOR);
           ctx.restore();
         }
         ctx.globalAlpha = 1;
@@ -2025,6 +2079,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (showRefresh && ready) worldRef.current?.loadRefresh().then(() => redraw());
     else redraw();
   }, [showRefresh, ready, redraw]);
+  useEffect(() => { redraw(); }, [showSpawnTimes, redraw]);
   const showRoute = useCallback((path) => {
     const c = canvasRef.current;
     if (!path?.length || !c) return;
@@ -2984,6 +3039,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
               ) : null}
               <div className="tm-section">
                 <div className="tm-section-title">Show on the map</div>
+                <label className="tm-check" title="How long a killed monster takes to come back, in seconds, from the map's spawn file, above the monsters">
+                  <input type="checkbox" checked={showSpawnTimes} onChange={(e) => setShowSpawnTimes(e.target.checked)} />
+                  <span>Spawn timers</span>
+                </label>
                 <label className="tm-check" title="Tiles with the map's refresh flag: restored at server save, so items left there are cleared. Items stay on tiles without the colour.">
                   <input type="checkbox" checked={showRefresh} onChange={(e) => setShowRefresh(e.target.checked)} />
                   <span>Refresh tiles</span>

@@ -22,6 +22,15 @@ export function MonsterIcon({ world, kind }) {
 
 const countText = (n) => (n > 1 ? `up to ${n}` : '');
 
+// The spawn time of a kind's spawn points in this spawn (Ryndean, 2026-11-29), from the map's spawn file, in seconds:
+// "600 seconds", or "500 to 750 seconds" when they differ; '' in data converted before spawn times were kept.
+function spawnTime(group, kind) {
+  const times = (group?.points || []).filter((sp) => sp.kind === kind && sp.time).map((sp) => sp.time);
+  if (!times.length) return '';
+  const lo = Math.min(...times), hi = Math.max(...times);
+  return lo === hi ? `${lo} seconds` : `${lo} to ${hi} seconds`;
+}
+
 // Loot rows: icon, name, max count; `who` (optional): which monsters drop it. Click: the item window.
 function Loot({ world, rows, onItem }) {
   if (!rows.length) return <div className="tm-muted">No loot.</div>;
@@ -41,6 +50,7 @@ export default function MonsterWindow({ world, sel, onPick, onItem, onClose }) {
   const mixed = kinds.length > 1;
   const all = sel.kind === 'all';
   const mon = all ? null : world.monKinds[sel.kind];
+  const respawn = all ? '' : spawnTime(group, sel.kind);
   let rows;
   if (all) {
     // Every item any monster here drops: the highest max count, and who drops it.
@@ -84,6 +94,11 @@ export default function MonsterWindow({ world, sel, onPick, onItem, onClose }) {
           <div className="tm-offer">
             <div className="tm-slot"><MonsterIcon world={world} kind={sel.kind} /></div>
             <span className="tm-offer-name">{mon.hp} HP, {mon.xp} XP{!mixed && kinds[0][1] > 1 ? ` (${kinds[0][1]} here)` : ''}</span>
+          </div>
+        )}
+        {respawn && (
+          <div className="tm-spawn-time" title="How long a killed monster takes to come back, from the map's spawn file">
+            Spawn time: {respawn}
           </div>
         )}
         <div className="tm-section">
