@@ -476,6 +476,15 @@ export class World {
       this.links.picks = links.links.filter((l) => links.kinds[l[6]] === 'pick');
       // Pressure plates that need a second player (slice 18): [{ n, plates, helpers, walk, links }].
       this.links.plates = links.plates || [];
+      // Their tiles (user 2026-11-29): "x,y,z" -> the plate entry, for the plates and what they open (a wall that
+      // goes, a grate or stairs that come); plateLinks: the floor changes that only exist while someone stands on the
+      // plate, so they can be hovered and clicked like any other.
+      this.links.plateAt = new Map();
+      this.links.plateLinks = new Map();
+      for (const p of this.links.plates) {
+        for (const t of [...p.plates, ...p.walk, ...p.links]) this.links.plateAt.set(`${t[0]},${t[1]},${t[2]}`, p);
+        for (const l of p.links) this.links.plateLinks.set(`${l[0]},${l[1]},${l[2]}`, l);
+      }
       return this.links;
     });
     return this.linksPromise;
@@ -485,8 +494,13 @@ export class World {
   // or null. Needs loadLinks.
   floorChangeAt(x, y, z) {
     const list = this.links?.linksAt.get(`${x},${y},${z}`);
-    return list?.find((l) => l[5] !== l[2] && this.links.kinds[l[6]] !== 'teleport') || null;
+    return list?.find((l) => l[5] !== l[2] && this.links.kinds[l[6]] !== 'teleport') || this.links?.plateLinks?.get(`${x},${y},${z}`) || null;
   }
+
+  // The pressure plate entry (slice 18) whose plate, opened tile or floor change is on (x, y, z), or null.
+  plateAt(x, y, z) { return this.links?.plateAt?.get(`${x},${y},${z}`) || null; }
+  // Whether this floor change only exists while someone stands on a pressure plate.
+  isPlateLink(l) { return !!l && this.links?.plateLinks?.get(`${l[0]},${l[1]},${l[2]}`) === l; }
 
   // The magic forcefield on tile (x, y, z): [x, y, z, tx, ty, tz, kind], or null. Needs loadLinks.
   teleportAt(x, y, z) {

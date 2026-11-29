@@ -10,7 +10,7 @@ import MonsterWindow from './MonsterWindow.jsx';
 import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
 import ItemWindow from './ItemWindow.jsx';
-import RoutePanel, { speedOf, climbOf, MAX_STOPS } from './RoutePanel.jsx';
+import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
 import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
@@ -371,6 +371,15 @@ function drawArrow(ctx, x, y, size, up, k) {
   ctx.fillStyle = up ? FLOOR_UP : FLOOR_DOWN; ctx.fill();
 }
 
+// The asterisk on a floor change that only exists while someone stands on a pressure plate (user 2026-11-29).
+function drawStar(ctx, x, y, size, k) {
+  ctx.save();
+  ctx.font = `bold ${Math.round(size * 0.9)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3 * k; ctx.strokeText('*', x, y + size * 0.15);
+  ctx.fillStyle = '#e8c040'; ctx.fillText('*', x, y + size * 0.15);
+  ctx.restore();
+}
+
 // Monsters (6b): from MONSTERS_FROM, only the ones on the floor you are on, on the surface too (unlike NPCs, which
 // show from every surface floor drawn). User 2026-11-15: at Darashia's minotaurs you couldn't tell which floor a
 // monster was on; this replaces the earlier "dragons on floor 6 above Edron must show": go up a floor, or search for
@@ -627,6 +636,26 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     charRef.current = c;
     setCharState(c);
     try { window.localStorage.setItem('tm-char', JSON.stringify(c)); } catch { /* storage blocked: fine */ }
+  };
+  // The pressure plate box (user 2026-11-29): hovering a plate, or what it opens, tells which plate and where, and
+  // goes there. { p (the plate entry), onPlate, x, y (CSS px in the map) }. It stays while the mouse is on it.
+  const [plateTip, setPlateTip] = useState(null);
+  const plateTipRef = useRef(null);
+  plateTipRef.current = plateTip;
+  const plateTipHold = useRef(false), plateTipTimer = useRef(0);
+  const plateTipAt = (e, t) => {
+    const p = t && worldRef.current?.plateAt?.(t.x, t.y, t.z);
+    if (p) {
+      clearTimeout(plateTipTimer.current); plateTipTimer.current = 0;
+      const onPlate = p.plates.some((q) => q[0] === t.x && q[1] === t.y && q[2] === t.z);
+      if (plateTipRef.current?.p !== p || plateTipRef.current.onPlate !== onPlate) {
+        const r = wrapRef.current.getBoundingClientRect();
+        setPlateTip({ p, onPlate, x: e.clientX - r.left, y: e.clientY - r.top });
+      }
+    } else if (plateTipRef.current && !plateTipTimer.current) {
+      // A moment to reach the box with the mouse.
+      plateTipTimer.current = setTimeout(() => { plateTipTimer.current = 0; if (!plateTipHold.current) setPlateTip(null); }, 500);
+    }
   };
   const [menu, setMenu] = useState(null); // the right-click menu: { x, y (CSS px in the map), tile: [x,y,z], adding }
   const [settingsOpen, setSettingsOpen] = useState(false); // the Settings popup (user 2026-11-24): the map version
@@ -1053,11 +1082,23 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           for (const [x, y, z] of [...p.walk, ...p.links]) if (z === v.z && near(x, y)) ring(x, y, true);
         }
         ctx.setLineDash([]);
+        // The grate or stairs a plate makes (user 2026-11-29): nothing on the map shows them, so an arrow with an
+        // asterisk, always (the hovered one is drawn bigger below). Hovering it tells which plate it needs.
+        for (const p of world.links.plates) {
+          for (const l of p.links) {
+            if (l[2] !== v.z || !near(l[0], l[1]) || l === hl) continue;
+            const x = ox + (l[0] + 0.5) * s, y = oy + (l[1] + 0.5) * s, size = Math.max(10 * kk, s * 0.45);
+            drawArrow(ctx, x, y, size, l[5] < l[2], kk);
+            drawStar(ctx, x + size * 0.45, y - size * 0.45, size, kk);
+          }
+        }
       }
-      // The hovered floor change gets an arrow: up or down.
+      // The hovered floor change gets an arrow: up or down; one a pressure plate makes, an asterisk too.
       if (hl && !hoverTele && hl[2] === v.z) {
         const l = hoverLink.current, kk = Math.max(1, Math.round(window.devicePixelRatio || 1));
-        drawArrow(ctx, ox + (l[0] + 0.5) * s, oy + (l[1] + 0.5) * s, Math.max(12 * kk, s * 0.6), l[5] < l[2], kk);
+        const x = ox + (l[0] + 0.5) * s, y = oy + (l[1] + 0.5) * s, size = Math.max(12 * kk, s * 0.6);
+        drawArrow(ctx, x, y, size, l[5] < l[2], kk);
+        if (world.isPlateLink(l)) drawStar(ctx, x + size * 0.45, y - size * 0.45, size, kk);
       }
       if (budget.n < 0 || budget.over) more = true;
     }
@@ -2366,7 +2407,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const onPointerMove = (e) => {
     const p = toCanvas(e);
     if (!pointers.current.has(e.pointerId)) {
-      setHover(seenTileAt(p));
+      const seen = seenTileAt(p);
+      setHover(seen);
+      plateTipAt(e, seen);
       const l = floorChangeAtPoint(p);
       setHoverLink(l);
       if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
@@ -2659,7 +2702,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         <canvas
           ref={canvasRef} className="tm-canvas"
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-          onPointerLeave={() => { setHover(null); setHoverLink(null); }}
+          onPointerLeave={(e) => { setHover(null); setHoverLink(null); plateTipAt(e, null); }}
           onContextMenu={(e) => {
             e.preventDefault();
             const r = wrapRef.current.getBoundingClientRect(), t = seenTileAt(toCanvas(e));
@@ -2667,6 +2710,31 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           }}
         />
         {!ready && <div className="tm-loading">Loading map...</div>}
+        {plateTip && (() => {
+          const { p, onPlate } = plateTip;
+          // On a plate: where it opens the way; elsewhere: the plate (its first, for Demon Helmet's two).
+          const there = (onPlate ? (p.links[0] || p.walk[0]) : p.plates[0]).slice(0, 3);
+          const go = () => { plateTipHold.current = false; setPlateTip(null); jump({ x: there[0], y: there[1], z: there[2] }, { zoom: Math.max(view.current.zoom, SPRITES_FROM) }); };
+          const route = () => { plateTipHold.current = false; setPlateTip(null); updateRoute({ to: { label: `${p.n} (${onPlate ? 'way' : 'plate'})`, pos: there } }); };
+          return (
+            <div className="tm-menu-at" style={{ left: plateTip.x + 12, top: plateTip.y + 12 }}>
+              <div
+                className="tm-menu tm-plate-tip" style={{ zoom: uiScale / dpr }}
+                onMouseEnter={() => { plateTipHold.current = true; clearTimeout(plateTipTimer.current); plateTipTimer.current = 0; }}
+                onMouseLeave={() => { plateTipHold.current = false; setPlateTip(null); }}
+              >
+                <div className="tm-plate-tip-name">{p.n}</div>
+                <div>{onPlate
+                  ? <>Pressure plate: {p.helpers === 2 ? 'with someone on both plates' : 'while someone stands here'}, the way opens at {there.join(', ')}.</>
+                  : <>Only open with {plateText(p).replace(/ \([^)]*\)$/, '')}.</>}</div>
+                <div className="tm-route-actions">
+                  <button type="button" className="tm-btn" onClick={go}>{onPlate ? 'Go to the way' : 'Go to the plate'}</button>
+                  <button type="button" className="tm-btn" onClick={route}>Route there</button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
         {/* Exiva zones on: a close button in the map's top-right corner, at every zoom (user 2026-11-25). */}
         {exivas.length > 0 && (
           <div className="tm-exiva-bar" style={{ zoom: uiScale / dpr }}>
