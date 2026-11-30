@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Splits on commas that are outside quotes and brackets.
-function splitTop(s) {
+export function splitTop(s) {
   const out = [];
   let depth = 0, q = false, cur = '';
   for (const ch of s) {
@@ -40,7 +40,7 @@ function splitTop(s) {
 }
 
 // Position of the rule arrow outside quotes, or -1.
-function arrowAt(line) {
+export function arrowAt(line) {
   let q = false;
   for (let i = 0; i < line.length - 1; i++) {
     if (line[i] === '"') q = !q;
@@ -50,7 +50,7 @@ function arrowAt(line) {
 }
 
 // The script's lines with includes resolved and comments removed.
-function scriptLines(file, seen = new Set()) {
+export function scriptLines(file, seen = new Set()) {
   if (seen.has(file) || !fs.existsSync(file)) return [];
   seen.add(file);
   const out = [];

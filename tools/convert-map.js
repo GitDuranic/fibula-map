@@ -34,6 +34,7 @@
 //                         d displacement, sells/buys [[client id, price(, fluid type)]], travel [[name, price, x,y,z]],
 //                         t talk file name (if it has a conversation) }]
 //                         (7.1 positions from --spawn; names/outfits/trade/travel from the TVP NPC files for now)
+//   spells.json           spells (words, magic level, mana, vocations, icon) and the NPCs that teach them (lib/spells.js)
 //   talk/<script>.json    an NPC script's conversation: what you can say and what the NPC answers (tools/lib/talk.js)
 //   sprites-N.png         sprite atlases (64x64 cells of 32px)
 //   gui.png, stone.png    client interface graphics from Tibia.pic (skin + tileable stone texture)
@@ -60,6 +61,7 @@ import sharp from 'sharp';
 import { drawTile, TILE as TILE32 } from '../src/map/engine/render.js';
 import { loadItemInfo } from './lib/iteminfo.js';
 import { makeTalk } from './lib/talk.js';
+import { buildSpells } from './lib/spells.js';
 import { loadNpcs, renderOutfit } from './lib/npcs.js';
 import { loadMonsters, spawnGroups } from './lib/monsters.js';
 import { walkRules, buildWalk, LINK_KINDS, PICK_GROUNDS, PICK_ACTION_IDS } from './lib/walk.js';
@@ -547,6 +549,18 @@ for (const g of groups) {
   placesOut.push({ n: i > 1 ? `${town} depot ${i}` : `${town} depot`, k: 'depot', p: at });
 }
 const depots = groups;
+// Spells (slice 22a): spells.json, each spell with the NPCs that teach it (tools/lib/spells.js). Before the
+// conversations below, which replace n.t (the script path) with the talk file's name.
+{
+  const sidByName = new Map();
+  for (const [sid, it] of itemInfo.server) if (it.name && !sidByName.has(it.name.toLowerCase())) sidByName.set(it.name.toLowerCase(), sid);
+  const spells = buildSpells({
+    dataDir: DATA, npcs: npcsOut.map((n) => ({ script: n.t })), toClient,
+    itemSidByName: (name) => sidByName.get(name.toLowerCase()), log,
+  });
+  for (const s of spells) for (const cid of [s.icon, s.rune]) if (cid && dat.items.has(cid)) usedItems.add(cid);
+  fs.writeFileSync(path.join(OUT, 'spells.json'), JSON.stringify(spells));
+}
 // Conversations (slice 13a): talk/<script>.json per behaviour script (NPCs sharing a script share the file),
 // loaded when an NPC's Conversation is opened. Format in tools/lib/talk.js.
 {
