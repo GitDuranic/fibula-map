@@ -62,6 +62,10 @@ export function loadSpells(dataDir) {
   return out.sort((a, b) => a.ml - b.ml || a.n.localeCompare(b.n));
 }
 
+// Names shown in the book where the game says something else than the spell script (user 2026-12-01: the NPCs say
+// 'Invisible', the lua says "Invisibility"). Applied after matching, so the NPC rules still find the spell.
+export const DISPLAY_NAMES = { Invisibility: 'Invisible' };
+
 const key = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
 
 // What one behaviour script teaches: [{ name (as the NPC says it), price, vocs (null = everyone), promoted }].
@@ -120,6 +124,7 @@ export function buildSpells({ dataDir, npcs, toClient, itemSidByName, log = () =
     if (!s.runeSid && !iconSid) missingIcons.push(`${s.n}${iconName ? ` (${iconName})` : ''}`);
     s.icon = toClient(iconSid || 2175); // the spellbook
     delete s.runeSid; delete s.file;
+    if (DISPLAY_NAMES[s.n]) s.n = DISPLAY_NAMES[s.n];
     s.t ||= [];
   }
   log(`Spells: ${spells.length}, ${spells.filter((s) => s.t.length).length} taught by ${new Set(spells.flatMap((s) => s.t.map((t) => t[0]))).size} NPCs`);
