@@ -515,3 +515,19 @@
 .tm-review-body { overflow-wrap: anywhere; }
 .tm-review-date { font-size: 10px; }
 .tm-review-label { margin-top: 2px; color: #9a9a9a; } /* Name, Stars, Review above the fields (user 2026-11-29: make the name field clearer) */
+
+/* Slice 22b: Quests and Spells fold-out buttons side by side (top-left over the map), and the spellbook (left panel,
+   instead of the quests): a grey client window with the spellbook picture in the corner, vocation tabs, a row per spell. */
+.tm-fold-outs { position: absolute; left: 9px; top: 9px; z-index: 4; display: flex; gap: 4px; }
+.tm-fold-outs .tm-fold-out { position: static; }
+.tm-left .tm-spellbook { flex: 1; min-height: 0; }
+.tm-spell-head { display: flex; align-items: center; gap: 6px; flex: none; }
+.tm-spell-tabs { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; }
+.tm-spell-tabs .tm-btn { flex: 1; min-width: 0; padding-left: 2px; padding-right: 2px; }
+.tm-spell-tabs .tm-btn.tm-btn-on { padding-left: 3px; padding-right: 1px; }
+.tm-spell-row { display: flex; align-items: center; gap: 6px; padding: 2px 2px; }
+.tm-spell-row:hover { background: rgba(255, 255, 255, .06); }
+.tm-spell-text { flex: 1; min-width: 0; }
+.tm-spell-name { color: #dcdcdc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-spell-words { color: #e4c26a; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-spell-nums { flex: none; text-align: right; color: #a0a0a0; font-size: 10px; line-height: 13px; }

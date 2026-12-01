@@ -230,6 +230,17 @@ export class World {
   //     of each other (chained) are one marker { p (the point nearest their middle), kind, count, points, group,
   //     time: [shortest, longest] spawn time of its points, or null }.
   //   spawnGroups: Map(group -> { kinds: Map(kind -> count), points })
+  // The spellbook's spells (slice 22, spells.json from tools/lib/spells.js), fetched once when it is first opened:
+  // [{ n, w words, ml, mana, soul, v [vocations], pr, rune, icon, t: [{ npc, price, v [vocations], pr }] }].
+  // Data converted before 22a has no spells.json: [] (the book says so).
+  spells() {
+    this.spellsP ??= loadJson(`${this.base}/spells.json`).then(
+      (list) => list.map((s) => ({ ...s, t: s.t.map(([i, price, v, pr]) => ({ npc: this.npcs[i], price, v, pr: !!pr })).filter((t) => t.npc) })),
+      () => { this.spellsP = null; return []; },
+    );
+    return this.spellsP;
+  }
+
   // An NPC's conversation (talk/<npc.t>.json, see tools/lib/talk.js), fetched once per script.
   talk(name) {
     this.talks ??= new Map();

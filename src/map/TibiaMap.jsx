@@ -9,6 +9,7 @@ import DoorWindow from './DoorWindow.jsx';
 import MonsterWindow from './MonsterWindow.jsx';
 import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
+import SpellBook from './SpellBook.jsx';
 import ItemWindow from './ItemWindow.jsx';
 import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
@@ -755,11 +756,19 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   // The quest panel left of the map (13f-0; the list from 13b, the slice 12 checklist in development): open until
   // closed, remembered in the browser.
   const [questsOpen, setQuestsOpenState] = useState(() => { try { return localStorage.getItem('tm-quests-open') === '1'; } catch { return false; } });
+  // The spellbook (slice 22b) uses the same left panel: Quests and Spells are never open together (user 2026-11-30).
+  const [spellsOpen, setSpellsOpenState] = useState(() => { try { return localStorage.getItem('tm-spells-open') === '1' && localStorage.getItem('tm-quests-open') !== '1'; } catch { return false; } });
+  const setSpellsOpen = (n) => {
+    try { localStorage.setItem('tm-spells-open', n ? '1' : '0'); } catch { /* private mode */ }
+    setSpellsOpenState(n);
+  };
   const setQuestsOpen = (fn) => setQuestsOpenState((o) => {
     const n = typeof fn === 'function' ? fn(o) : fn;
     try { localStorage.setItem('tm-quests-open', n ? '1' : '0'); } catch { /* private mode */ }
+    if (n) setSpellsOpen(false);
     return n;
   });
+  const openSpells = () => { setQuestsOpen(false); setSpellsOpen(true); };
   const [done, setDoneState] = useState(questsDone); // quests ticked Done (user 2026-11-24), kept in the browser
   const toggleDone = (q) => setDoneState((s) => { const n = new Set(s), k = questDoneKey(q); if (n.has(k)) n.delete(k); else n.add(k); saveQuestsDone(n); return n; });
   // Character profiles (user 2026-11-28): each keeps its own done quests, step progress and bring list.
@@ -2838,9 +2847,18 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       {/* The quest panel (13f-0): the quest list and the open quest, left of the map (the right panel is too narrow
           for steps and dialogs). Open until closed; the map gets narrower. Folded in, a › tab on the left edge folds
           it out (user 2026-11-24: replaces the Quests button). */}
-      {!questsOpen && ready && (
-        <button type="button" className="tm-fold-out" style={{ zoom: uiScale / dpr }} onClick={() => setQuestsOpen(true)}
-          title={questSel ? `Quests: ${questSel.quest.n}` : 'Quests'} aria-label="Fold the quest panel out">Quests ›</button>
+      {/* Spells (slice 22b) next to it; the one that is open has its ‹ in its title instead. */}
+      {!(questsOpen || spellsOpen) && ready && (
+        <div className="tm-fold-outs" style={{ zoom: uiScale / dpr }}>
+          <button type="button" className="tm-fold-out" onClick={() => setQuestsOpen(true)}
+            title={questSel ? `Quests: ${questSel.quest.n}` : 'Quests'} aria-label="Fold the quest panel out">Quests ›</button>
+          <button type="button" className="tm-fold-out" onClick={openSpells} title="Spellbook: which spells you can learn, where and for how much" aria-label="Open the spellbook">Spells ›</button>
+        </div>
+      )}
+      {spellsOpen && world && (
+        <div className="tm-side tm-left" style={{ zoom: uiScale / dpr }}>
+          <SpellBook world={world} onClose={() => setSpellsOpen(false)} />
+        </div>
       )}
       {questsOpen && (
         <div className="tm-side tm-left" ref={leftRef} style={{ zoom: uiScale / dpr }}>
