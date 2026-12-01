@@ -11,6 +11,11 @@ const VOCS = [['knight', 'Knight'], ['paladin', 'Paladin'], ['sorcerer', 'Sorcer
 const readVoc = () => { try { return localStorage.getItem('tm-spell-voc') || 'knight'; } catch { return 'knight'; } };
 
 const VOC_NAME = Object.fromEntries(VOCS);
+const PROMOTED = { knight: 'Elite Knight', paladin: 'Royal Paladin', sorcerer: 'Master Sorcerer', druid: 'Elder Druid' };
+// Only for the promoted vocation (user 2026-12-01: at the bottom under a header, e.g. "Elder Druid"): the spell itself
+// (Wild Growth, Enchant Staff, Conjure Power Bolt), or every NPC that teaches it to this vocation wants promotion
+// (Challenge: knights can cast it, but Eremo teaches it only to promoted knights).
+const promotedFor = (s, voc) => s.pr || (s.t.some((t) => t.v.includes(voc)) && s.t.filter((t) => t.v.includes(voc)).every((t) => t.pr));
 
 // One spell's page (22c). Teachers for the vocation of the open tab, grouped by town (towns A-Z, cheapest first).
 function SpellPage({ world, spell: s, voc, onBack, onNpc }) {
@@ -35,7 +40,7 @@ function SpellPage({ world, spell: s, voc, onBack, onNpc }) {
       <div className="tm-spell-facts">
         <div>Magic level <b>{s.ml}</b>{s.rune ? ' (to make the rune)' : ''}</div>
         <div><b>{s.mana}</b> mana{s.soul ? <>, <b>{s.soul}</b> soul</> : null}</div>
-        {s.pr && <div>Only after promotion</div>}
+        {promotedFor(s, voc) && <div>Only for {PROMOTED[voc] ? `${PROMOTED[voc]}s` : 'promoted vocations'}</div>}
         {others.length > 0 && <div className="tm-muted">Also for {others.join(', ')}</div>}
       </div>
       <div className="tm-section">
@@ -89,11 +94,12 @@ export default function SpellBook({ world, onClose, onNpc }) {
         {spells && spells.length > 0 && <div className="tm-muted">{mine.length} spells for {VOCS.find((x) => x[0] === voc)[1].toLowerCase()}s</div>}
         <div className="tm-quest-rows tm-spell-rows">
           {!spells && <div className="tm-muted">Loading...</div>}
-          {shown.map((s) => (
+          {[...shown.filter((s) => !promotedFor(s, voc)), null, ...shown.filter((s) => promotedFor(s, voc))].map((s, i, all) => (s === null
+            ? (i < all.length - 1 ? <div key="promoted" className="tm-quest-section">{PROMOTED[voc]}</div> : null) : (
             <div key={s.n} className="tm-spell-row" onClick={() => setOpen(s)} title={`${s.n}: ${s.w}\nMagic level ${s.ml}, ${s.mana} mana${s.soul ? `, ${s.soul} soul` : ''}${s.pr ? '\nOnly after promotion' : ''}`}>
               <div className="tm-slot"><ItemIcon world={world} id={s.icon} count={1} /></div>
               <div className="tm-spell-text">
-                <div className="tm-spell-name">{s.n}{s.pr ? <span className="tm-muted"> (promoted)</span> : null}</div>
+                <div className="tm-spell-name">{s.n}</div>
                 <div className="tm-spell-words">{s.w}</div>
               </div>
               <div className="tm-spell-nums">
@@ -101,7 +107,7 @@ export default function SpellBook({ world, onClose, onNpc }) {
                 <div title="Mana">{s.mana} mana</div>
               </div>
             </div>
-          ))}
+          )))}
           {spells && spells.length > 0 && !shown.length && <div className="tm-muted">None.</div>}
         </div>
         </>}
