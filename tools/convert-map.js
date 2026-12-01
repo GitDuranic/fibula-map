@@ -24,6 +24,7 @@
 //   houses.json           [[house name, x, y, z]]: a spot inside each house (only with --houses <map-house.xml>)
 //   refresh.bin           refresh tiles (OTBM flag 0x20), 1 bit per tile, 128 bytes per chunk in map.json chunk order;
 //                         --refresh-map <otbm> takes them from another map (for a map without them; map.json then says so)
+//   pz.bin                protection zones (OTBM flag 0x01 and house tiles), 1 bit per tile, as refresh.bin
 //   walk.bin, links.json  router data: per tile 0 (blocked) or ground speed / 2, in map.json chunk order;
 //                         floor changes [[x,y,z, tx,ty,tz, kind]] (kinds: step, ladder, grate, rope, dig, teleport);
 //                         climbs [[x,y,z, tx,ty,tz, ways]] (exani hur / parcels, ways: 1 = spell, 2 = parcels);
@@ -67,7 +68,7 @@ import { loadNpcs, renderOutfit } from './lib/npcs.js';
 import { loadMonsters, spawnGroups } from './lib/monsters.js';
 import { walkRules, buildWalk, LINK_KINDS, PICK_GROUNDS, PICK_ACTION_IDS } from './lib/walk.js';
 import { buildClimbs, CLIMB_SPELL, CLIMB_PARCELS } from './lib/climb.js';
-import { readRefresh, refreshBin } from './lib/refresh.js';
+import { readRefresh, refreshBin, readProtection } from './lib/refresh.js';
 import { readHouseTiles, readHouseList, houseSpots } from './lib/houses.js';
 import { buildPlayerOutfits } from './lib/playeroutfits.js';
 import { mergeQuests } from '../src/map/engine/questdata.js';
@@ -342,6 +343,13 @@ log(`Cut-through tiles: ${CUT_TOOLS.map((t, k) => `${cuts.filter((e) => e[3] ===
   const set = readRefresh(args['refresh-map'] || MAP);
   fs.writeFileSync(path.join(OUT, 'refresh.bin'), refreshBin(set, chunkIndex, CHUNK));
   log(`Refresh tiles: ${set.size}${args['refresh-map'] ? ` (from ${args['refresh-map']})` : ''}`);
+}
+// pz.bin: protection zones (OTBM flag 0x01 and house tiles, lib/refresh.js readProtection), for MapView's
+// isProtectionZone (area spells don't hurt anyone there).
+{
+  const set = readProtection(MAP);
+  fs.writeFileSync(path.join(OUT, 'pz.bin'), refreshBin(set, chunkIndex, CHUNK));
+  log(`Protection zone tiles: ${set.size}`);
 }
 // houses.json (slice 17a): each house's name and a spot inside it, for the renters (Settings "Players in houses").
 // Only with --houses <house.xml>, for any map version that has a house list.
@@ -702,11 +710,23 @@ const slotOf = (sid) => {
 };
 const FLAG_KEYS = ['GROUND', 'GROUND_BORDER', 'ON_BOTTOM', 'ON_TOP', 'STACKABLE', 'FLUID_CONTAINER', 'SPLASH',
   'HANGABLE', 'HOOK_SOUTH', 'HOOK_EAST', 'DONT_HIDE', 'FLOOR_CHANGE', 'FULL_GROUND', 'DISPLACEMENT', 'ELEVATION', 'MINIMAP_COLOR'];
+// BLOCK_PROJECTILE, for pages that work out what an area spell or a thrown thing reaches (MapView's blocksProjectile;
+// Ryndean's overlay draws Ultimate Explosion areas stopped by walls, as the server's canThrowObjectTo does). As the
+// server has it: items.otb's flag (bit 2), unless items.xml says otherwise ("blockprojectile": closed doors get it
+// there, the client's dat flag doesn't have it). The dat flag only for an item the server doesn't know.
+const blocksProjectile = (cid, t) => {
+  const sid = itemInfo.toServer.get(cid);
+  if (sid === undefined) return t.flags.BLOCK_PROJECTILE !== undefined;
+  const xml = itemInfo.server.get(sid)?.attrs?.blockprojectile;
+  if (xml !== undefined) return xml === 'true' || xml === '1';
+  return !!((itemInfo.otb.flags.get(sid) || 0) & 2);
+};
 const itemsOut = {};
 for (const id of [...usedItems].sort((a, b) => a - b)) {
   const t = dat.items.get(id);
   const f = {};
   for (const k of FLAG_KEYS) if (t.flags[k] !== undefined) f[k] = t.flags[k];
+  if (blocksProjectile(id, t)) f.BLOCK_PROJECTILE = true;
   itemsOut[id] = { n: itemInfo.byClient(id)?.name || '', f, w: t.width, h: t.height, l: t.layers, px: t.patternX, py: t.patternY, pz: t.patternZ, a: t.phases, s: t.sprites.map(slotOf) };
 }
 const sheetCount = Math.ceil(nextSlot / PER_SHEET);

@@ -614,6 +614,34 @@ export class World {
     return this.refreshPromise;
   }
 
+  // ---------- protection zones ----------
+  // pz.bin (tools/lib/refresh.js readProtection): as refresh.bin, the tiles where area spells hurt no one. this.pz is
+  // undefined until loaded, null when the data folder has none (converted before 2026-12-01).
+  loadProtection() {
+    this.pzPromise ||= fetch(`${this.base}/pz.bin`)
+      .then((r) => (r.ok && !(r.headers.get('content-type') || '').includes('html') ? r.arrayBuffer() : null))
+      .then((bin) => {
+        if (!bin) return (this.pz = null);
+        const offset = new Map(), per = (this.CHUNK * this.CHUNK) / 8;
+        let i = 0;
+        for (let z = 0; z < 16; z++) for (const [cx, cy] of this.map.chunks[z] || []) offset.set(`${z}:${cx}:${cy}`, (i++) * per);
+        this.pz = { bytes: new Uint8Array(bin), offset };
+        return this.pz;
+      })
+      .catch(() => (this.pz = null));
+    return this.pzPromise;
+  }
+
+  // Is (x, y, z) a protection zone? null while pz.bin is loading (loadProtection starts it), undefined without one.
+  protectionAt(x, y, z) {
+    if (this.pz === undefined) { this.loadProtection(); return null; }
+    if (this.pz === null) return undefined;
+    const C = this.CHUNK, cx = Math.floor(x / C), cy = Math.floor(y / C), o = this.pz.offset.get(`${z}:${cx}:${cy}`);
+    if (o === undefined) return false;
+    const i = (y - cy * C) * C + (x - cx * C);
+    return !!(this.pz.bytes[o + (i >> 3)] & (1 << (i & 7)));
+  }
+
   // A chunk's refresh tiles as a CHUNK x CHUNK canvas (1 px per tile, colour where the tile is a refresh tile), or
   // null when it has none. Cached; needs loadRefresh.
   refreshCanvas(z, cx, cy, colour) {

@@ -43,3 +43,27 @@ export function refreshBin(set, chunks, CHUNK = 32) {
   }
   return Buffer.concat(parts);
 }
+
+// Protection zones (for MapView's isProtectionZone: area spells don't hurt anyone there, TVP combat.cpp canDoCombat):
+// tiles with the OTBM flag 0x01, and every house tile (TVP house.cpp House::addTile makes them one). Set of "x,y,z".
+// pz.bin is written like refresh.bin (refreshBin).
+export const PZ_FLAG = 0x01;
+export function readProtection(file) {
+  const set = new Set();
+  let area = null;
+  walkNodes(file, (node) => {
+    const r = new Reader(node.data);
+    if (node.type === OTBM.TILE_AREA) { area = [r.u16(), r.u16(), r.u8()]; return true; }
+    if (node.type === OTBM.TILE || node.type === OTBM.HOUSETILE) {
+      const x = area[0] + r.u8(), y = area[1] + r.u8(), key = `${x},${y},${area[2]}`;
+      if (node.type === OTBM.HOUSETILE) { r.u32(); set.add(key); }
+      while (r.left > 0) {
+        const a = r.u8();
+        if (a === 3) { if (r.u32() & PZ_FLAG) set.add(key); } else if (a === 9) r.u16(); else break;
+      }
+      return false;
+    }
+    return true;
+  });
+  return set;
+}

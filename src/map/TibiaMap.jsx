@@ -1,6 +1,7 @@
 // Tibia Map: a Google Maps-style viewer of the Tibia 7.1 world, drawn with the real game sprites.
 // Props: maps (the versions to switch between, default MAPS) and defaultMap, or dataUrl (one data folder, no switch);
 // height (CSS height of the map), syncUrl (keep the view in the URL hash and the version in ?map=).
+// For a page that draws its own layer over the map (Ryndean's overlay): onView and api, see MapView below.
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { World, floorsFor } from './engine/world.js';
 import NpcWindow from './NpcWindow.jsx';
@@ -615,7 +616,26 @@ function drawMini(mc, world, v, s, box) {
 }
 
 // supabaseUrl + supabaseKey (the public key, as for the house planner): the quest database (slice 13b).
-export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = DEFAULT_MAP, height = '80vh', syncUrl = true, supabaseUrl, supabaseKey }) {
+// MapView (Ryndean, 2026-12-01, for his overlay, which draws its tactics over the map):
+// - onView(view) is called after every draw that moved the map, with where the map is, in CSS pixels of the canvas:
+//   { x, y, z, s, ox, oy, w, h }. x, y: the centre in tiles (fractional), z: the floor shown, s: pixels per tile,
+//   ox, oy: where tile (0, 0) is, so tile (tx, ty) covers ox + tx * s to ox + (tx + 1) * s; w, h: the canvas size.
+//   Things on other surface floors are drawn shifted (npcFrame); the view is in floor z's tiles.
+// - api: a ref (useRef) the map fills with { goTo({ x, y, z }, { zoom }), exiva([x, y, z]), clearExiva(), floor(dz),
+//   zoom(steps) }; exiva() with no tile casts at the centre, as right-click "Exiva here" does; floor(-1) is a floor up
+//   and zoom(1) a step in, as the panel's buttons do. For a page that hides the panel and has its own buttons.
+//   Also blocksProjectile(x, y, z): does something on that tile stop missiles and area spells (the dat flag
+//   BLOCK_PROJECTILE)? null while its chunk is still loading (the call starts the load); undefined when the map data
+//   has no such flags at all (converted before BLOCK_PROJECTILE was kept) or isn't loaded yet.
+//   isProtectionZone(x, y, z): is the tile a protection zone (area spells hurt no one there)? null while loading,
+//   undefined when the map data has no pz.bin (converted before 2026-12-01).
+//   For drawing players over the map as the map draws them: outfitImage([looktype, head, body, legs, feet], dir)
+//   resolves to { url (PNG data URL), w, h, dx, dy } (dir 0 north, 1 east, 2 south, 3 west; null for an unknown
+//   looktype; placed as playerRect does), and textImage(text, color) gives { url, w, h } in the client's font.
+// - onTileClick(tile, event): a click on the map (not a drag), with the tile { x, y, z } under it (in floor z's tiles,
+//   as onView). Returning true takes the click: the map then does nothing else with it (no NPC window, no exiva
+//   answer). For placing things on the map; dragging and zooming stay the map's.
+export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = DEFAULT_MAP, height = '80vh', syncUrl = true, supabaseUrl, supabaseKey, onView, api, onTileClick }) {
   // The map version (15a): switched in the panel, unless a single dataUrl is given.
   const [mapId, setMapId] = useState(() => (fixedUrl ? null : startMap(maps, defaultMap, syncUrl)));
   const dataUrl = fixedUrl || maps.find((m) => m.id === mapId)?.url || maps[0].url;
@@ -643,6 +663,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const anim = useRef({ s: view.current.zoom, anchor: null }); // shown scale (animates to view.zoom)
   const frame = useRef(0);
   const viewBox = useRef(null); // the tile area on screen, from the last draw
+  // MapView: draw() reads the callback from a ref (it is made once), and tells it only when the view changed.
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+  const onTileClickRef = useRef(onTileClick);
+  onTileClickRef.current = onTileClick;
+  const lastView = useRef('');
   const selected = useRef(null); // the NPC whose window is open (drawn with a frame)
   // The NPC whose conversation window is open next to it on the map (NpcTalk), and that window's element,
   // which draw() moves along with the NPC.
@@ -995,6 +1021,46 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     redraw();
   };
   const clearExiva = () => setExiva([]);
+  // MapView's api (see the props): filled again on every render, so it always calls the current functions.
+  useEffect(() => {
+    if (!api) return undefined;
+    api.current = {
+      goTo: (p, opts) => jump(p, opts),
+      exiva: (tile) => {
+        const v = view.current;
+        startExiva(tile || [Math.floor(v.x), Math.floor(v.y), v.z]);
+      },
+      clearExiva,
+      floor: (dz) => setFloor(view.current.z + dz),
+      zoom: (steps) => zoomBy(steps),
+      blocksProjectile: (x, y, z) => {
+        const w = worldRef.current;
+        if (!w?.defs) return undefined;
+        w.hasProjectileFlags ??= Object.values(w.defs).some((d) => d?.f?.BLOCK_PROJECTILE);
+        if (!w.hasProjectileFlags) return undefined;
+        if (!w.chunkReady(z, Math.floor(x / w.CHUNK), Math.floor(y / w.CHUNK))) return null;
+        return !!w.tile(x, y, z)?.items.some((it) => w.defs[it.id]?.f?.BLOCK_PROJECTILE);
+      },
+      isProtectionZone: (x, y, z) => worldRef.current?.protectionAt(x, y, z),
+      outfitImage: async (outfit, dir = 2) => {
+        const w = worldRef.current;
+        if (!w) return null;
+        await w.loadPlayerOutfits();
+        const po = w.playerOutfit(outfit, dir);
+        return po ? { url: po.canvas.toDataURL(), w: po.w, h: po.h, dx: po.d[0], dy: po.d[1] } : null;
+      },
+      textImage: (text, color = '#ffffff') => {
+        const font = worldRef.current?.font;
+        if (!font) return null;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, textWidth(font, text));
+        c.height = font.cellH;
+        drawText(c.getContext('2d'), font, text, 0, 0, color);
+        return { url: c.toDataURL(), w: c.width, h: c.height };
+      },
+    };
+    return () => { api.current = null; };
+  });
   // A new cast at tile [x, y, z] (one still waiting for its answer is replaced), zoomed out so its "to the" squares
   // and a bit of "far" fit.
   const startExiva = (tile) => {
@@ -1070,6 +1136,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const ox = Math.round(W / 2 - v.x * s), oy = Math.round(H / 2 - v.y * s);
     const left = -ox / s, top = -oy / s, right = left + W / s, bottom = top + H / s;
     viewBox.current = { left, top, right, bottom };
+    if (onViewRef.current) {
+      const d = window.devicePixelRatio || 1;
+      const mv = { x: v.x, y: v.y, z: v.z, s: s / d, ox: ox / d, oy: oy / d, w: W / d, h: H / d };
+      const key = `${mv.x},${mv.y},${mv.z},${mv.s},${mv.ox},${mv.oy},${mv.w},${mv.h}`;
+      if (key !== lastView.current) { lastView.current = key; onViewRef.current(mv); }
+    }
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
@@ -2641,6 +2713,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
     drag.current = null;
     if (d && !d.moved) {
+      // MapView: the page may take the click (see the props).
+      if (onTileClickRef.current?.(tileAt(toCanvas(e)), e)) return;
       // An exiva waiting for its answer: a click picks the zone you clicked in (user 2026-11-25).
       const waiting = exiva.current.findIndex((r) => !r.ans);
       if (waiting >= 0) {
