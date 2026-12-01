@@ -531,3 +531,14 @@
 .tm-spell-name { color: #dcdcdc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-spell-words { color: #e4c26a; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-spell-nums { flex: none; text-align: right; color: #a0a0a0; font-size: 10px; line-height: 13px; }
+/* Slice 22c: a spell's page in the spellbook */
+.tm-spell-row { cursor: pointer; }
+.tm-spell-page { display: flex; flex-direction: column; gap: 6px; }
+.tm-spell-top { display: flex; align-items: center; gap: 6px; }
+.tm-spell-title { color: #fff; font-weight: bold; }
+.tm-spell-say { color: #e4c26a; font-style: italic; font-size: 12px; }
+.tm-spell-facts { line-height: 15px; }
+.tm-spell-facts b { color: #fff; font-weight: normal; }
+.tm-spell-town { display: flex; flex-direction: column; margin-bottom: 4px; }
+.tm-spell-town-name { color: #a0a0a0; margin: 2px 0 1px; }
+.tm-spell-town .tm-travel { display: flex; justify-content: space-between; gap: 6px; }

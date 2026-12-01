@@ -2857,7 +2857,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       )}
       {spellsOpen && world && (
         <div className="tm-side tm-left" style={{ zoom: uiScale / dpr }}>
-          <SpellBook world={world} onClose={() => setSpellsOpen(false)} />
+          <SpellBook world={world} onClose={() => setSpellsOpen(false)} onNpc={(n) => { jump({ x: n.p[0], y: n.p[1], z: n.p[2] }); selectNpc(n); }} />
         </div>
       )}
       {questsOpen && (
