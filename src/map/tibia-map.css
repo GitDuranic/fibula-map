@@ -521,9 +521,15 @@
 .tm-fold-outs { position: absolute; left: 9px; top: 9px; z-index: 4; display: flex; gap: 4px; }
 .tm-fold-outs .tm-fold-out { position: static; }
 .tm-left .tm-spellbook { flex: 1; min-height: 0; }
+/* Only the spell list scrolls, as in the quest list: with the whole body scrolling, the scrollbar took the tabs' room
+   and "Sorcerer" no longer fit its button (user 2026-12-02). */
+.tm-spellbook .tm-window-body { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.tm-spellbook .tm-window-body > * { flex: none; }
+.tm-spellbook .tm-window-body > .tm-spell-rows { flex: 1; min-height: 0; overflow-y: auto; }
 .tm-spell-head { display: flex; align-items: center; gap: 6px; flex: none; }
 .tm-spell-tabs { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; }
-.tm-spell-tabs .tm-btn { flex: 1; min-width: 0; padding-left: 2px; padding-right: 2px; }
+/* Sized by their word, the room left shared out (user 2026-12-02: Knight and Druid a bit smaller, so Sorcerer fits) */
+.tm-spell-tabs .tm-btn { flex: 1 1 auto; min-width: 0; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
 .tm-spell-tabs .tm-btn.tm-btn-on { padding-left: 3px; padding-right: 1px; }
 .tm-spell-row { display: flex; align-items: center; gap: 6px; padding: 2px 2px; }
 .tm-spell-row:hover { background: rgba(255, 255, 255, .06); }
