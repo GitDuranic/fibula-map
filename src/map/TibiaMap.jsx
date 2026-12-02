@@ -629,6 +629,9 @@ function drawMini(mc, world, v, s, box) {
 //   has no such flags at all (converted before BLOCK_PROJECTILE was kept) or isn't loaded yet.
 //   isProtectionZone(x, y, z): is the tile a protection zone (area spells hurt no one there)? null while loading,
 //   undefined when the map data has no pz.bin (converted before 2026-12-01).
+//   openQuest(name) and openNpc(name): open that quest (its panel, flying to it) or NPC (its window, at its spot), as
+//   a click in the quest list or on the NPC does; the name in any case, and a quest's with or without a leading "The".
+//   false when the map has no such quest or NPC. For a page that links to the map (Ryndean's overlay wiki).
 //   For drawing players over the map as the map draws them: outfitImage([looktype, head, body, legs, feet], dir)
 //   resolves to { url (PNG data URL), w, h, dx, dy } (dir 0 north, 1 east, 2 south, 3 west; null for an unknown
 //   looktype; placed as playerRect does), and textImage(text, color) gives { url, w, h } in the client's font.
@@ -1042,6 +1045,22 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         return !!w.tile(x, y, z)?.items.some((it) => w.defs[it.id]?.f?.BLOCK_PROJECTILE);
       },
       isProtectionZone: (x, y, z) => worldRef.current?.protectionAt(x, y, z),
+      openQuest: (name) => {
+        const bare = (s) => String(s || '').trim().toLowerCase().replace(/^the /, '');
+        const key = bare(name);
+        const q = worldRef.current?.quests?.find((x) => bare(x.n) === key);
+        if (!q) return false;
+        goToQuest(q);
+        return true;
+      },
+      openNpc: (name) => {
+        const key = String(name || '').trim().toLowerCase();
+        const n = worldRef.current?.npcs?.find((x) => x.n.toLowerCase() === key);
+        if (!n) return false;
+        jump({ x: n.p[0], y: n.p[1], z: n.p[2] });
+        selectNpc(n);
+        return true;
+      },
       outfitImage: async (outfit, dir = 2) => {
         const w = worldRef.current;
         if (!w) return null;
