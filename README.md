@@ -66,6 +66,11 @@ npm run dev
 
 and open http://localhost:5180. You don't need to convert again unless something below changed.
 
+**After converting, restart `npm run dev`** if the converter wrote a file that wasn't there before (e.g.
+`spell-icons.png`). The dev server doesn't watch `public/map-data*` (too big), so it doesn't know a new file and
+sends the page instead; the map then quietly shows its fallback (2026-12-02: the spellbook showed items instead of
+the new pictures). Don't open the map while converting either: it reads files that are half written.
+
 ### After an update
 
 ```sh

@@ -35,6 +35,7 @@
 //                         t talk file name (if it has a conversation) }]
 //                         (7.1 positions from --spawn; names/outfits/trade/travel from the TVP NPC files for now)
 //   spells.json           spells (words, magic level, mana, vocations, icon) and the NPCs that teach them (lib/spells.js)
+//   spell-icons.png       spell pictures that aren't items: effect animations, an outfit (lib/spells.js spellPictures)
 //   talk/<script>.json    an NPC script's conversation: what you can say and what the NPC answers (tools/lib/talk.js)
 //   sprites-N.png         sprite atlases (64x64 cells of 32px)
 //   gui.png, stone.png    client interface graphics from Tibia.pic (skin + tileable stone texture)
@@ -61,7 +62,7 @@ import sharp from 'sharp';
 import { drawTile, TILE as TILE32 } from '../src/map/engine/render.js';
 import { loadItemInfo } from './lib/iteminfo.js';
 import { makeTalk } from './lib/talk.js';
-import { buildSpells } from './lib/spells.js';
+import { buildSpells, spellPictures } from './lib/spells.js';
 import { loadNpcs, renderOutfit } from './lib/npcs.js';
 import { loadMonsters, spawnGroups } from './lib/monsters.js';
 import { walkRules, buildWalk, LINK_KINDS, PICK_GROUNDS, PICK_ACTION_IDS } from './lib/walk.js';
@@ -559,6 +560,9 @@ const depots = groups;
     itemSidByName: (name) => sidByName.get(name.toLowerCase()), log,
   });
   for (const s of spells) for (const cid of [s.icon, s.rune]) if (cid && dat.items.has(cid)) usedItems.add(cid);
+  // Spell pictures that aren't items (effect animations, Grumplet's outfit; user 2026-12-02): spell-icons.png, s.fx.
+  const pics = spellPictures(spells, { dat, spr, log, itemByName: (n) => dat.items.get(toClient(sidByName.get(n.toLowerCase()))) });
+  if (pics) writePng(path.join(OUT, 'spell-icons.png'), pics.width, pics.height, pics.data);
   fs.writeFileSync(path.join(OUT, 'spells.json'), JSON.stringify(spells));
 }
 // Conversations (slice 13a): talk/<script>.json per behaviour script (NPCs sharing a script share the file),

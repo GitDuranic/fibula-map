@@ -55,11 +55,12 @@ export function parseDat(file) {
   for (let id = 100; id <= itemCount; id++) items.set(id, readThing(id));
   const outfits = [];
   for (let id = 1; id <= outfitCount; id++) outfits.push(readThing(id));
-  for (let id = 1; id <= effectCount; id++) readThing(id);
+  const effects = []; // magic effects, effects[id - 1] (id = the server's CONST_ME_ number; spell icons, slice 22)
+  for (let id = 1; id <= effectCount; id++) effects.push(readThing(id));
   for (let id = 1; id <= missileCount; id++) readThing(id);
 
   if (p !== buf.length) throw new Error(`dat parse ended at ${p}, file is ${buf.length} bytes`);
-  return { signature, itemCount, items, outfits };
+  return { signature, itemCount, items, outfits, effects };
 }
 
 // Index of a sprite within a thing's sprite array (OTClient ordering).

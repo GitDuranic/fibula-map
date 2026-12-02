@@ -240,6 +240,12 @@ export class World {
     );
     return this.spellsP;
   }
+  // spell-icons.png (user 2026-12-02): the spell pictures that aren't items, 32x32 cells in one row; a spell's
+  // fx = [first cell, frames]. Loaded once; null without it (data converted before), then the book shows the item.
+  spellIcons() {
+    this.spellIconsP ??= loadImage(`${this.base}/spell-icons.png`).catch(() => null);
+    return this.spellIconsP;
+  }
 
   // An NPC's conversation (talk/<npc.t>.json, see tools/lib/talk.js), fetched once per script.
   talk(name) {
