@@ -676,6 +676,9 @@ function drawMini(mc, world, v, s, box) {
 //   For drawing players over the map as the map draws them: outfitImage([looktype, head, body, legs, feet], dir)
 //   resolves to { url (PNG data URL), w, h, dx, dy } (dir 0 north, 1 east, 2 south, 3 west; null for an unknown
 //   looktype; placed as playerRect does), and textImage(text, color) gives { url, w, h } in the client's font.
+//   labels() / setLabels(patch): the Labels and markers settings, { labels, townNames, npcNames, popOut, shops,
+//   spawnAmounts, spawnTimes } (labels is the switch over the rest), for a page around the map (Ryndean's overlay
+//   settings menu); a change is kept as when ticked in Settings.
 // - onTileClick(tile, event): a click on the map (not a drag), with the tile { x, y, z } under it (in floor z's tiles,
 //   as onView). Returning true takes the click: the map then does nothing else with it (no NPC window, no exiva
 //   answer). For placing things on the map; dragging and zooming stay the map's.
@@ -1138,6 +1141,17 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         c.height = font.cellH;
         drawText(c.getContext('2d'), font, text, 0, 0, color);
         return { url: c.toDataURL(), w: c.width, h: c.height };
+      },
+      labels: () => ({
+        labels: showLabels, townNames: showTownNames, npcNames: showNpcNames, popOut: creaturesPopOut,
+        shops: showShops, spawnAmounts: showSpawnAmounts, spawnTimes: showSpawnTimes,
+      }),
+      setLabels: (patch = {}) => {
+        const set = {
+          labels: setShowLabels, townNames: setShowTownNames, npcNames: setShowNpcNames, popOut: setCreaturesPopOut,
+          shops: setShowShops, spawnAmounts: setShowSpawnAmounts, spawnTimes: setShowSpawnTimes,
+        };
+        for (const [k, on] of Object.entries(patch)) set[k]?.(!!on);
       },
     };
     return () => { api.current = null; };
