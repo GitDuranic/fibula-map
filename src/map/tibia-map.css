@@ -488,6 +488,17 @@
   margin: 5px 0; padding: 4px 6px; gap: 6px; color: #c0c0c0;
   border: 1px solid; border-color: var(--tm-dark) var(--tm-light) var(--tm-light) var(--tm-dark);
 }
+/* Labels and markers (2026-12-03): the settings under it indented, greyed while it is off */
+.tm-settings .tm-check-sub { margin-left: 16px; }
+.tm-settings .tm-check-off { color: #808080; cursor: default; }
+/* Its fold button (user 2026-12-03): a small raised button at the row's right end, closed by default */
+.tm-settings .tm-fold-btn {
+  margin-left: auto; width: 20px; height: 18px; padding: 0; font: 14px/16px Verdana, sans-serif;
+  color: var(--tm-text); cursor: pointer; background: var(--tm-stone); background-color: #474747;
+  border: 1px solid; border-color: var(--tm-light) var(--tm-dark) var(--tm-dark) var(--tm-light);
+}
+.tm-settings .tm-fold-btn:hover { color: #fff; }
+.tm-settings .tm-fold-btn:active { border-color: var(--tm-dark) var(--tm-light) var(--tm-light) var(--tm-dark); }
 .tm-settings .tm-section-title { border-bottom: 0; }
 .tm-settings-buttons {
   display: flex; justify-content: flex-end; padding: 6px 8px; background: var(--tm-stone); background-color: #474747;

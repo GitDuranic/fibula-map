@@ -551,6 +551,20 @@ export class World {
     return o === undefined ? 0 : this.walk.bytes[o + (y - cy * C) * C + (x - cx * C)] * 2;
   }
 
+  // Can a monster stand on (x, y, z): walkable and not a protection zone (house tiles are in it)? For where a spawn's
+  // monsters are drawn (TibiaMap spawnSpots). null while the walk data and protection zones load (the first call
+  // starts that; onChange once they're in); true everywhere if the walk data can't be loaded.
+  monsterCanStand(x, y, z) {
+    if (this.standReady === undefined) {
+      this.standReady = null;
+      Promise.all([this.loadWalk(), this.loadProtection()])
+        .then(() => { this.standReady = true; }, () => { this.standReady = false; })
+        .then(() => this.onChange());
+    }
+    if (!this.standReady) return this.standReady === null ? null : true;
+    return !!this.speedAt(x, y, z) && !this.protectionAt(x, y, z);
+  }
+
   // ---------- houses (slice 17a) ----------
   // houses.json: [[house name, x, y, z]] (a spot inside each house), or null when this data folder has none (only
   // the 7.2 map has a house list).

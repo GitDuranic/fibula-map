@@ -95,6 +95,15 @@ function npcViewFrame(n, v) {
 }
 // Is NPC n on another floor than the one you're looking at, in a view that shows one floor? (Drawn faded.)
 const npcElsewhere = (n, v) => n.p[2] !== v.z && (v.z > 7 || v.cut >= v.z);
+// Where NPC n is drawn in view v: with popOut as above (npcViewFrame). Without it ("Creatures pop out" off in
+// Settings, Ryndean 2026-12-03, for recordings "of the world as it would be seen above") only where the game would
+// show it: on a floor that's drawn, and not under a roof or a floor above (covered); no faded NPCs from other floors.
+// (Monsters: see visibleMonsters.)
+function npcShownFrame(world, n, v, popOut) {
+  if (popOut) return npcViewFrame(n, v);
+  const f = npcFrame(n, v.z, v.cut);
+  return f && !covered(world, f, n.p[2], v) ? f : null;
+}
 
 // Is something on surface floor nz, drawn at frame tile f, under a floor drawn above it (a roof, an upper floor)?
 // Keys and monsters there are hidden, as the client hides what's under a roof; NPCs stay over everything.
@@ -129,6 +138,7 @@ function placeTalk(el, n, v, ox, oy, s, W, H) {
 
 // NPCs are drawn over everything (roofs too) from NPCS_FROM, with their names from NAMES_FROM. Zoomed out, their
 // outfit keeps at least OUTFIT_MIN of its client size (in client pixels), so they stay findable like map pins.
+// With "Creatures pop out" off (npcShownFrame): from SPRITES_FROM, as the monsters, at their real size.
 const NPCS_FROM = 4, NAMES_FROM = 16, OUTFIT_MIN = 0.75;
 // How visible an NPC on another floor is when zoomed in to one floor (see the NPC drawing).
 const NPC_ELSEWHERE_ALPHA = 0.45;
@@ -179,7 +189,8 @@ function flyPath(x0, y0, w0, x1, y1, w1) {
 }
 
 // Where NPC n is drawn on the canvas: its outfit picture (x, y, w, h, scale) and its tile's centre.
-// ox, oy: canvas position of tile (0, 0); s: screen pixels per tile; k: screen pixels per client pixel.
+// ox, oy: canvas position of tile (0, 0); s: screen pixels per tile; k: screen pixels per client pixel (0: the real
+// size, without the OUTFIT_MIN floor).
 function npcRect(n, f, ox, oy, s, k) {
   const sc = Math.max(s / 32, OUTFIT_MIN * k);
   const [w, h] = n.img ? [n.img[2], n.img[3]] : [32, 32];
@@ -233,12 +244,13 @@ function drawShopStar(ctx, x, y, d) {
   ctx.fill();
 }
 
-// The NPCs to draw for view v (tile area left..bottom), back to front: [{ n, f: frame position }].
-function visibleNpcs(world, v, left, top, right, bottom) {
-  if (v.zoom < NPCS_FROM) return [];
+// The NPCs to draw for view v (tile area left..bottom), back to front: [{ n, f: frame position }]. popOut: see
+// npcShownFrame.
+function visibleNpcs(world, v, left, top, right, bottom, popOut = true) {
+  if (v.zoom < (popOut ? NPCS_FROM : SPRITES_FROM)) return [];
   const out = [];
   for (const n of world.npcs) {
-    const f = npcViewFrame(n, v);
+    const f = npcShownFrame(world, n, v, popOut);
     if (f && f[0] >= left - 3 && f[0] <= right + 3 && f[1] >= top - 3 && f[1] <= bottom + 3) out.push({ n, f });
   }
   return out.sort((a, b) => a.f[1] - b.f[1] || a.f[0] - b.f[0]);
@@ -459,6 +471,20 @@ const SPIRAL = (() => {
   const turn = ([dx, dy]) => (Math.atan2(-dy, dx) + 2 * Math.PI) % (2 * Math.PI); // 0 east, anti-clockwise (y grows south)
   return out.sort((a, b) => ring(a) - ring(b) || turn(a) - turn(b));
 })();
+// A spawn point's spots: the SPIRAL offsets within its radius where a monster can stand (world.monsterCanStand:
+// walkable, not a protection zone), so the formation goes around walls, water and temples (Ryndean 2026-12-03:
+// spread out, monsters stood in walls and in the Plains of Havoc temple). The whole formation if none of them is;
+// null while the walk data loads. Kept per spawn point once known.
+const spotsOf = new WeakMap();
+function spawnSpots(world, sp) {
+  if (spotsOf.has(sp)) return spotsOf.get(sp);
+  const all = SPIRAL.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= sp.radius);
+  const [x, y, z] = sp.p, can = all.map(([dx, dy]) => world.monsterCanStand(x + dx, y + dy, z));
+  if (can.includes(null)) return null;
+  const ok = all.filter((_, i) => can[i]), spots = ok.length ? ok : all;
+  spotsOf.set(sp, spots);
+  return spots;
+}
 
 // Spawn timers (Settings, Ryndean, 2026-11-29): the spawn time from the map's spawn file, how long a killed monster
 // takes to come back, drawn above the monsters in seconds, as in the file ("600s"; Ryndean prefers seconds). One
@@ -466,6 +492,12 @@ const SPIRAL = (() => {
 // zoomed in one per spawn point, above its formation (so it doesn't cover the spawn's own monsters).
 const SPAWN_TIME_COLOR = '#9fd3ff';
 const spawnTimeText = (time) => (!time ? '' : time[0] === time[1] ? `${time[0]}s` : `${time[0]}-${time[1]}s`);
+// Labels and markers (Settings, asked for by a player through Ryndean, 2026-12-03, for recordings of the map): one
+// switch for what the map draws over the game world, with town names, NPC names, creatures popping out (npcShownFrame,
+// visibleMonsters), shops, spawn amounts ("3x") and spawn timers under it. Each is on unless turned off, kept in the
+// browser ('0' when off). Turning the switch off hides them all and keeps the choices under it for when it's back on.
+const keptOn = (key) => { try { return localStorage.getItem(key) !== '0'; } catch { return true; } };
+const keepOn = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private mode */ } };
 // Where the label goes: centred above the outfit, as an NPC's name.
 const labelTop = (r, fs) => Math.round(Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs);
 // Zoomed in, the tile (offset from the spawn's home tile) whose monster the label goes over: the formation's top row,
@@ -487,8 +519,10 @@ const monBelow = (m, v, world) => {
 
 // The monsters to draw for view v, back to front: [{ kind, f: [x, y], count, group, below, time, lf }] (below: on a
 // floor under yours, drawn faded, behind the others; time: [shortest, longest] spawn time for its label, or null;
-// lf: where the label goes, if not over f).
-function visibleMonsters(world, v, left, top, right, bottom) {
+// lf: where the label goes, if not over f). Without popOut ("Creatures pop out" off, see npcShownFrame) each monster
+// stands on its own tile at every zoom, as from MONSTERS_SPLIT, instead of one marker for several; the drawing then
+// gives them their real size and doesn't fade the ones below (they're seen where no floor covers them).
+function visibleMonsters(world, v, left, top, right, bottom, popOut = true) {
   if (v.zoom < MONSTERS_FROM || !world.monMarkers) return [];
   const out = [], inView = (x, y, m) => x >= left - m && x <= right + m && y >= top - m && y <= bottom + m;
   const mz = monsterFloor(world, v, left, top, right, bottom);
@@ -498,21 +532,27 @@ function visibleMonsters(world, v, left, top, right, bottom) {
     const fb = monBelow(m, v, world);
     return fb ? { f: fb, below: true } : null;
   };
-  if (v.zoom < MONSTERS_SPLIT) {
+  if (v.zoom < MONSTERS_SPLIT && popOut) {
     for (const mk of world.monMarkers) {
       const at = place(mk);
       if (at && inView(at.f[0], at.f[1], 3)) out.push({ kind: mk.kind, f: at.f, count: mk.count, group: mk.group, below: at.below, time: mk.time });
     }
   } else {
     for (const sp of world.spawnPoints) {
-      const at = place(sp);
-      if (!at || !inView(at.f[0], at.f[1], sp.radius + 3)) continue;
-      const spots = SPIRAL.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= sp.radius);
+      const d = v.z <= 7 && sp.p[2] <= 7 ? sp.p[2] - v.z : 0; // surface floors are drawn shifted (npcFrame)
+      if (!inView(sp.p[0] + d, sp.p[1] + d, sp.radius + 3)) continue;
+      const spots = spawnSpots(world, sp);
+      if (!spots) continue;
       const [lx, ly] = labelSpot(spots, sp.amount);
+      // Each monster placed on its own: one under a roof or a floor drawn above it is hidden, as a marker there
+      // (Ryndean 2026-12-03: a ghoul at 32813,32264,7 stood on top of the temple's upper floor). The spawn time
+      // goes with the first one that shows.
+      let time = sp.time ? [sp.time, sp.time] : null;
       for (let i = 0; i < sp.amount; i++) {
-        const [dx, dy] = spots[i % spots.length];
-        const time = i === 0 && sp.time ? [sp.time, sp.time] : null;
-        out.push({ kind: sp.kind, f: [at.f[0] + dx, at.f[1] + dy], count: 1, group: sp.group, below: at.below, time, lf: [at.f[0] + lx, at.f[1] + ly] });
+        const [dx, dy] = spots[i % spots.length], at = place({ p: [sp.p[0] + dx, sp.p[1] + dy, sp.p[2]] });
+        if (!at) continue;
+        out.push({ kind: sp.kind, f: at.f, count: 1, group: sp.group, below: at.below, time, lf: [at.f[0] - dx + lx, at.f[1] - dy + ly] });
+        time = null;
       }
     }
   }
@@ -536,7 +576,8 @@ function searchedMonsters(world, v, kind, left, top, right, bottom) {
   } else {
     for (const sp of world.spawnPoints) {
       if (sp.kind !== kind) continue;
-      const spots = SPIRAL.filter(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy)) <= sp.radius);
+      const spots = spawnSpots(world, sp);
+      if (!spots) continue;
       const [lx, ly] = labelSpot(spots, sp.amount);
       for (let i = 0; i < sp.amount; i++) {
         const [dx, dy] = spots[i % spots.length];
@@ -775,12 +816,33 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const housePlayers = useRef([]);
   const [houseNote, setHouseNote] = useState(null); // why there are none (no house list on this map, database not reachable)
   const setShowRefresh = (on) => { try { localStorage.setItem('tm-show-refresh', on ? '1' : '0'); } catch { /* private mode */ } setShowRefreshState(on); };
-  // Spawn timers (Settings, Ryndean, 2026-11-29): each spawn's spawn time above its monsters; on unless turned off, kept
-  // in the browser; draw() reads the ref.
-  const [showSpawnTimes, setShowSpawnTimesState] = useState(() => { try { return localStorage.getItem('tm-show-spawn-times') !== '0'; } catch { return true; } });
-  const showSpawnTimesRef = useRef(showSpawnTimes);
-  showSpawnTimesRef.current = showSpawnTimes;
-  const setShowSpawnTimes = (on) => { try { localStorage.setItem('tm-show-spawn-times', on ? '1' : '0'); } catch { /* private mode */ } setShowSpawnTimesState(on); };
+  // Labels and markers (Settings, see keptOn): the switch and the settings under it. draw() reads the refs, on when
+  // the switch and the setting's own tick both are. Spawn timers (Ryndean, 2026-11-29): each spawn's spawn time above
+  // its monsters.
+  const [showLabels, setShowLabelsState] = useState(() => keptOn('tm-show-labels'));
+  const setShowLabels = (on) => { keepOn('tm-show-labels', on); setShowLabelsState(on); };
+  // Folded open or closed with the button on its row (user 2026-12-03): closed by default, not kept.
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [showTownNames, setShowTownNamesState] = useState(() => keptOn('tm-show-town-names'));
+  const setShowTownNames = (on) => { keepOn('tm-show-town-names', on); setShowTownNamesState(on); };
+  const [showNpcNames, setShowNpcNamesState] = useState(() => keptOn('tm-show-npc-names'));
+  const setShowNpcNames = (on) => { keepOn('tm-show-npc-names', on); setShowNpcNamesState(on); };
+  const [creaturesPopOut, setCreaturesPopOutState] = useState(() => keptOn('tm-creatures-pop-out'));
+  const setCreaturesPopOut = (on) => { keepOn('tm-creatures-pop-out', on); setCreaturesPopOutState(on); };
+  const [showShops, setShowShopsState] = useState(() => keptOn('tm-show-shops'));
+  const setShowShops = (on) => { keepOn('tm-show-shops', on); setShowShopsState(on); };
+  const [showSpawnAmounts, setShowSpawnAmountsState] = useState(() => keptOn('tm-show-spawn-amounts'));
+  const setShowSpawnAmounts = (on) => { keepOn('tm-show-spawn-amounts', on); setShowSpawnAmountsState(on); };
+  const [showSpawnTimes, setShowSpawnTimesState] = useState(() => keptOn('tm-show-spawn-times'));
+  const setShowSpawnTimes = (on) => { keepOn('tm-show-spawn-times', on); setShowSpawnTimesState(on); };
+  const showTownNamesRef = useRef(false), showNpcNamesRef = useRef(false), creaturesPopOutRef = useRef(false);
+  const showShopsRef = useRef(false), showSpawnAmountsRef = useRef(false), showSpawnTimesRef = useRef(false);
+  showTownNamesRef.current = showLabels && showTownNames;
+  showNpcNamesRef.current = showLabels && showNpcNames;
+  creaturesPopOutRef.current = showLabels && creaturesPopOut;
+  showShopsRef.current = showLabels && showShops;
+  showSpawnAmountsRef.current = showLabels && showSpawnAmounts;
+  showSpawnTimesRef.current = showLabels && showSpawnTimes;
   const [locName, setLocName] = useState(''); // the name being typed for "Add location here"
   // The quest panel left of the map (13f-0; the list from 13b, the slice 12 checklist in development): open until
   // closed, remembered in the browser.
@@ -1435,13 +1497,15 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // The monsters of the spawn whose window is open get a white frame. Spawn timers (Settings) above them.
     if (world.monSheet && !flying) {
       const km = Math.max(1, Math.round(window.devicePixelRatio || 1)), fsm = Math.max(km, Math.round(s / 32));
-      const ms = visibleMonsters(world, v, left, top, right, bottom).filter((m) => m.kind !== monSearch.current), msel = selectedMon.current;
+      // "Creatures pop out" off: each on its own tile, real size (kr 0 for npcRect), the ones below not faded.
+      const popOut = creaturesPopOutRef.current, kr = popOut ? km : 0, belowAlpha = popOut ? NPC_ELSEWHERE_ALPHA : 1;
+      const ms = visibleMonsters(world, v, left, top, right, bottom, popOut).filter((m) => m.kind !== monSearch.current), msel = selectedMon.current;
       for (const m of ms) {
         const kd2 = world.monKinds[m.kind];
         if (!kd2.img) continue;
-        const r = npcRect(kd2, m.f, ox, oy, s, km);
+        const r = npcRect(kd2, m.f, ox, oy, s, kr);
         ctx.imageSmoothingEnabled = r.sc < 1;
-        ctx.globalAlpha = m.below ? NPC_ELSEWHERE_ALPHA : 1; // on a floor under yours: faded, as NPCs there
+        ctx.globalAlpha = m.below ? belowAlpha : 1; // on a floor under yours: faded, as NPCs there
         ctx.drawImage(world.monSheet, kd2.img[0], kd2.img[1], kd2.img[2], kd2.img[3], r.x, r.y, r.w, r.h);
         ctx.globalAlpha = 1;
         if (msel && m.group === msel.group && (msel.kind === 'all' || msel.kind === m.kind)) {
@@ -1450,11 +1514,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         }
       }
       ctx.imageSmoothingEnabled = false;
+      const amounts = showSpawnAmountsRef.current; // the "3x" on a marker (Labels and markers)
       for (const m of ms) {
-        if (m.count < 2) continue;
+        if (m.count < 2 || !amounts) continue;
         const t = m.count + 'x', w = textWidth(world.font, t) * fsm;
         ctx.save();
-        if (m.below) ctx.globalAlpha = NPC_ELSEWHERE_ALPHA;
+        if (m.below) ctx.globalAlpha = belowAlpha;
         ctx.translate(Math.round(ox + (m.f[0] + 1) * s - w), Math.round(oy + (m.f[1] + 1) * s - 12 * fsm));
         ctx.scale(fsm, fsm);
         drawText(ctx, world.font, t, 0, 0, '#ffffff');
@@ -1465,9 +1530,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         for (const m of ms) {
           const t = spawnTimeText(m.time), kd2 = world.monKinds[m.kind];
           if (!t || !kd2.img) continue;
-          const r = npcRect(kd2, m.lf || m.f, ox, oy, s, km), w = textWidth(world.font, t) * fsm;
+          const r = npcRect(kd2, m.lf || m.f, ox, oy, s, kr), w = textWidth(world.font, t) * fsm;
           ctx.save();
-          if (m.below) ctx.globalAlpha = NPC_ELSEWHERE_ALPHA;
+          if (m.below) ctx.globalAlpha = belowAlpha;
           ctx.translate(Math.round(r.cx - w / 2), labelTop(r, fsm));
           ctx.scale(fsm, fsm);
           drawText(ctx, world.font, t, 0, 0, SPAWN_TIME_COLOR);
@@ -1486,7 +1551,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 2 * km; ctx.stroke();
         ctx.imageSmoothingEnabled = r.sc < 1;
         ctx.drawImage(world.monSheet, kd2.img[0], kd2.img[1], kd2.img[2], kd2.img[3], r.x, r.y, r.w, r.h);
-        if (m.count > 1) {
+        if (m.count > 1 && amounts) {
           const fsr = Math.max(km, Math.round(r.sc)), t = m.count + 'x', w = textWidth(world.font, t) * fsr;
           ctx.imageSmoothingEnabled = false;
           ctx.save();
@@ -1592,8 +1657,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
 
     // NPCs over everything (roofs too): outfit, then the name above it in the client's outlined font, green like
     // a creature at full health (white when selected). Back to front, so the ones further south are on top.
+    // "Creatures pop out" off: only where the game shows them, at their real size (npcShownFrame, kn 0 for npcRect).
     const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), sel = selected.current;
-    const sf = sel && npcViewFrame(sel, v);
+    const popOut = creaturesPopOutRef.current, kn = popOut ? k : 0;
+    const sf = sel && npcShownFrame(world, sel, v, popOut);
     if (sf && v.zoom >= 32) {
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = k;
@@ -1601,21 +1668,21 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
     // In a view of one floor, NPCs on other floors (see npcViewFrame) are drawn faded with a grey name, so they
     // don't look like they're on this floor (user 2026-11-22: an NPC on floor 6 looked like it stood on floor 4).
-    const shown = visibleNpcs(world, v, left, top, right, bottom);
-    const elsewhere = (n) => npcElsewhere(n, v);
+    const shown = visibleNpcs(world, v, left, top, right, bottom, popOut);
+    const elsewhere = (n) => popOut && npcElsewhere(n, v);
     for (const { n, f } of shown) {
       if (!n.img) continue;
-      const r = npcRect(n, f, ox, oy, s, k);
+      const r = npcRect(n, f, ox, oy, s, kn);
       ctx.imageSmoothingEnabled = r.sc < 1;
       ctx.globalAlpha = elsewhere(n) ? NPC_ELSEWHERE_ALPHA : 1;
       ctx.drawImage(world.npcSheet, n.img[0], n.img[1], n.img[2], n.img[3], r.x, r.y, r.w, r.h);
     }
     ctx.globalAlpha = 1;
-    if (v.zoom >= NAMES_FROM && !flying) {
+    if (v.zoom >= NAMES_FROM && !flying && showNpcNamesRef.current) {
       const fs = Math.max(k, Math.round(s / 32));
       ctx.imageSmoothingEnabled = false;
       for (const { n, f } of shown) {
-        const r = npcRect(n, f, ox, oy, s, k);
+        const r = npcRect(n, f, ox, oy, s, kn);
         const w = textWidth(world.font, n.n) * fs;
         // An NPC on another floor gets a small arrow after its name, up or down to its floor, in the floor-change
         // colours (user 2026-11-22); the name and arrow are centred together.
@@ -1659,8 +1726,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
     }
     // Shops (user 2026-11-29): the owner behind the counter, whatever "Players in houses" says, with the shop's name
-    // above them in gold (white while its window is open).
-    if (!flying) {
+    // above them in gold (white while its window is open). Only with "Shops" on (Labels and markers).
+    if (!flying && showShopsRef.current) {
       const fs = Math.max(k, Math.round(s / 32));
       for (const { sh, po, r, label } of visibleShops(world, shopsRef.current, v, left, top, right, bottom, ox, oy, s, fs)) {
         ctx.imageSmoothingEnabled = r.sc < 1;
@@ -1849,9 +1916,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       dot(last, '#e03030', 6 * k, alpha(last));
     }
 
-    // Town names over the zoomed-out map (gone once the sprites show), centred on the temple, white in the
-    // client's outlined font at whole screen pixels per font pixel (two client pixels each, so they stand out).
-    if (v.zoom < SPRITES_FROM) {
+    // Town names (Labels and markers) over the zoomed-out map (gone once the sprites show), centred on the temple,
+    // white in the client's outlined font at whole screen pixels per font pixel (two client pixels each, so they
+    // stand out).
+    if (v.zoom < SPRITES_FROM && showTownNamesRef.current) {
       const fs = 2 * k, drawn = [];
       ctx.imageSmoothingEnabled = false;
       for (const t of world.places) {
@@ -1879,7 +1947,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   // The shop drawn at canvas point p (its owner, the owner's tile or the shop's name), or null.
   const shopAtPoint = (p) => {
     const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
-    if (!world || !c || !b) return null;
+    if (!world || !c || !b || !showShopsRef.current) return null;
     const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
     const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), fs = Math.max(k, Math.round(s / 32));
     let hit = null;
@@ -1897,13 +1965,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
     const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), fs = Math.max(k, Math.round(s / 32));
     let hit = null;
-    for (const { n, f } of visibleNpcs(world, v, b.left, b.top, b.right, b.bottom)) {
-      const r = npcRect(n, f, ox, oy, s, k);
+    const popOut = creaturesPopOutRef.current;
+    for (const { n, f } of visibleNpcs(world, v, b.left, b.top, b.right, b.bottom, popOut)) {
+      const r = npcRect(n, f, ox, oy, s, popOut ? k : 0);
       const inPic = p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
       const tx = ox + f[0] * s, ty = oy + f[1] * s;
       const inTile = p.x >= tx && p.x < tx + s && p.y >= ty && p.y < ty + s;
       let inName = false;
-      if (v.zoom >= NAMES_FROM) {
+      if (v.zoom >= NAMES_FROM && showNpcNamesRef.current) {
         const w = textWidth(world.font, n.n) * fs, ny = Math.min(r.y, r.cy - 16 * r.sc) - 14 * fs;
         inName = p.x >= r.cx - w / 2 && p.x < r.cx + w / 2 && p.y >= ny && p.y < ny + 14 * fs;
       }
@@ -1919,10 +1988,11 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
     const k = Math.max(1, Math.round(window.devicePixelRatio || 1));
     let hit = null;
-    for (const m of visibleMonsters(world, v, b.left, b.top, b.right, b.bottom)) {
+    const popOut = creaturesPopOutRef.current;
+    for (const m of visibleMonsters(world, v, b.left, b.top, b.right, b.bottom, popOut)) {
       const kd2 = world.monKinds[m.kind];
       if (!kd2.img) continue;
-      const r = npcRect(kd2, m.f, ox, oy, s, k);
+      const r = npcRect(kd2, m.f, ox, oy, s, popOut ? k : 0);
       const tx = ox + m.f[0] * s, ty = oy + m.f[1] * s;
       if ((p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) || (p.x >= tx && p.x < tx + s && p.y >= ty && p.y < ty + s)) hit = m;
     }
@@ -2289,7 +2359,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (showRefresh && ready) worldRef.current?.loadRefresh().then(() => redraw());
     else redraw();
   }, [showRefresh, ready, redraw]);
-  useEffect(() => { redraw(); }, [showSpawnTimes, redraw]);
+  useEffect(() => { redraw(); }, [showLabels, showTownNames, showNpcNames, creaturesPopOut, showShops, showSpawnAmounts, showSpawnTimes, redraw]);
   const showRoute = useCallback((path) => {
     const c = canvasRef.current;
     if (!path?.length || !c) return;
@@ -3277,10 +3347,41 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
               ) : null}
               <div className="tm-section">
                 <div className="tm-section-title">Show on the map</div>
-                <label className="tm-check" title="How long a killed monster takes to come back, in seconds, from the map's spawn file, above the monsters">
-                  <input type="checkbox" checked={showSpawnTimes} onChange={(e) => setShowSpawnTimes(e.target.checked)} />
+                <label className="tm-check" title="What the map draws over the game world: names, NPCs popping out, shops, spawn amounts and timers. Turn it off to see the world as the game shows it, e.g. to record it; what's ticked below is kept.">
+                  <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
+                  <span>Labels and markers</span>
+                  <button
+                    type="button" className="tm-fold-btn" aria-expanded={labelsOpen}
+                    title={labelsOpen ? 'Fold the settings under it closed' : 'Fold the settings under it open'}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLabelsOpen((o) => !o); }}
+                  >{labelsOpen ? '▾' : '▸'}</button>
+                </label>
+                {labelsOpen && (<>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="Town names over the zoomed-out map">
+                  <input type="checkbox" checked={showTownNames} disabled={!showLabels} onChange={(e) => setShowTownNames(e.target.checked)} />
+                  <span>Town names</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="Each NPC's name above it">
+                  <input type="checkbox" checked={showNpcNames} disabled={!showLabels} onChange={(e) => setShowNpcNames(e.target.checked)} />
+                  <span>NPC names</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="NPCs and monsters drawn larger than in the game when zoomed out, NPCs over roofs and faded from other floors, one monster for several. Off: only where the game would show them, each on its own tile at its real size.">
+                  <input type="checkbox" checked={creaturesPopOut} disabled={!showLabels} onChange={(e) => setCreaturesPopOut(e.target.checked)} />
+                  <span>Creatures pop out</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="Player shops: the owner behind the counter, with the shop's name and rating">
+                  <input type="checkbox" checked={showShops} disabled={!showLabels} onChange={(e) => setShowShops(e.target.checked)} />
+                  <span>Shops</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="How many monsters a spawn marker stands for (3x)">
+                  <input type="checkbox" checked={showSpawnAmounts} disabled={!showLabels} onChange={(e) => setShowSpawnAmounts(e.target.checked)} />
+                  <span>Spawn amounts</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="How long a killed monster takes to come back, in seconds, from the map's spawn file, above the monsters">
+                  <input type="checkbox" checked={showSpawnTimes} disabled={!showLabels} onChange={(e) => setShowSpawnTimes(e.target.checked)} />
                   <span>Spawn timers</span>
                 </label>
+                </>)}
                 <label className="tm-check" title="Tiles with the map's refresh flag: restored at server save, so items left there are cleared. Items stay on tiles without the colour.">
                   <input type="checkbox" checked={showRefresh} onChange={(e) => setShowRefresh(e.target.checked)} />
                   <span>Refresh tiles</span>
