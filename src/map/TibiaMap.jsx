@@ -697,8 +697,8 @@ function drawMini(mc, world, v, s, box) {
 //   resolves to { url (PNG data URL), w, h, dx, dy } (dir 0 north, 1 east, 2 south, 3 west; null for an unknown
 //   looktype; placed as playerRect does), and textImage(text, color) gives { url, w, h } in the client's font.
 //   labels() / setLabels(patch): the Labels and markers settings, { labels, townNames, npcNames, popOut, shops,
-//   spawnAmounts, spawnTimes } (labels is the switch over the rest), for a page around the map (Ryndean's overlay
-//   settings menu); a change is kept as when ticked in Settings.
+//   spawnAmounts, spawnTimes, questHints, doorKeys } (labels is the switch over the rest), for a page around the map
+//   (Ryndean's overlay settings menu); a change is kept as when ticked in Settings.
 // - onTileClick(tile, event): a click on the map (not a drag), with the tile { x, y, z } under it (in floor z's tiles,
 //   as onView). Returning true takes the click: the map then does nothing else with it (no NPC window, no exiva
 //   answer). For placing things on the map; dragging and zooming stay the map's.
@@ -820,7 +820,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   plateTipRef.current = plateTip;
   const plateTipHold = useRef(false), plateTipTimer = useRef(0);
   const plateTipAt = (e, t) => {
-    const p = t && worldRef.current?.plateAt?.(t.x, t.y, t.z);
+    const p = t && showQuestHintsRef.current && worldRef.current?.plateAt?.(t.x, t.y, t.z); // (not with Quest hints off)
     if (p) {
       clearTimeout(plateTipTimer.current); plateTipTimer.current = 0;
       const onPlate = (p.lever ? [p.lever] : p.plates).some((q) => q[0] === t.x && q[1] === t.y && q[2] === t.z);
@@ -866,14 +866,23 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const setShowSpawnAmounts = (on) => { keepOn('tm-show-spawn-amounts', on); setShowSpawnAmountsState(on); };
   const [showSpawnTimes, setShowSpawnTimesState] = useState(() => keptOn('tm-show-spawn-times'));
   const setShowSpawnTimes = (on) => { keepOn('tm-show-spawn-times', on); setShowSpawnTimesState(on); };
+  // Quest hints and door keys (Ryndean, 2026-12-04, for recordings too): the pressure plates' and levers' rings and
+  // arrows and the picks on hidden mud holes; the keys over locked doors.
+  const [showQuestHints, setShowQuestHintsState] = useState(() => keptOn('tm-show-quest-hints'));
+  const setShowQuestHints = (on) => { keepOn('tm-show-quest-hints', on); setShowQuestHintsState(on); };
+  const [showDoorKeys, setShowDoorKeysState] = useState(() => keptOn('tm-show-door-keys'));
+  const setShowDoorKeys = (on) => { keepOn('tm-show-door-keys', on); setShowDoorKeysState(on); };
   const showTownNamesRef = useRef(false), showNpcNamesRef = useRef(false), creaturesPopOutRef = useRef(false);
   const showShopsRef = useRef(false), showSpawnAmountsRef = useRef(false), showSpawnTimesRef = useRef(false);
+  const showQuestHintsRef = useRef(false), showDoorKeysRef = useRef(false);
   showTownNamesRef.current = showLabels && showTownNames;
   showNpcNamesRef.current = showLabels && showNpcNames;
   creaturesPopOutRef.current = showLabels && creaturesPopOut;
   showShopsRef.current = showLabels && showShops;
   showSpawnAmountsRef.current = showLabels && showSpawnAmounts;
   showSpawnTimesRef.current = showLabels && showSpawnTimes;
+  showQuestHintsRef.current = showLabels && showQuestHints;
+  showDoorKeysRef.current = showLabels && showDoorKeys;
   const [locName, setLocName] = useState(''); // the name being typed for "Add location here"
   // The quest panel left of the map (13f-0; the list from 13b, the slice 12 checklist in development): open until
   // closed, remembered in the browser.
@@ -1193,11 +1202,13 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       labels: () => ({
         labels: showLabels, townNames: showTownNames, npcNames: showNpcNames, popOut: creaturesPopOut,
         shops: showShops, spawnAmounts: showSpawnAmounts, spawnTimes: showSpawnTimes,
+        questHints: showQuestHints, doorKeys: showDoorKeys,
       }),
       setLabels: (patch = {}) => {
         const set = {
           labels: setShowLabels, townNames: setShowTownNames, npcNames: setShowNpcNames, popOut: setCreaturesPopOut,
           shops: setShowShops, spawnAmounts: setShowSpawnAmounts, spawnTimes: setShowSpawnTimes,
+          questHints: setShowQuestHints, doorKeys: setShowDoorKeys,
         };
         for (const [k, on] of Object.entries(patch)) set[k]?.(!!on);
       },
@@ -1361,8 +1372,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       // Hidden mud holes (user 2026-11-28: "show a pick icon on those tiles and if you click it you go down a layer"):
       // the tile looks like any muddy floor, so a pick on it. Hover and click work as for other floor changes.
-      const pickIcon = world.links?.climbIcons?.pick;
-      if (pickIcon && world.links.picks?.length) {
+      // The picks, plates and levers only with Quest hints on (Labels and markers); the hole works without them.
+      const pickIcon = world.links?.climbIcons?.pick, hints = showQuestHintsRef.current;
+      if (hints && pickIcon && world.links.picks?.length) {
         const size = Math.max(14, Math.round(s * 0.8));
         for (const l of world.links.picks) {
           if (l[2] !== v.z || l[0] < left - 1 || l[0] > right + 1 || l[1] < top - 1 || l[1] > bottom + 1) continue;
@@ -1371,7 +1383,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       // Pressure plates that need a second player (slice 18): a gold ring on each plate, and a dashed one on what it
       // opens (the wall that goes, the grate or stairs that come), so you can see the two belong together.
-      if (world.links?.plates?.length) {
+      if (hints && world.links?.plates?.length) {
         const kk = Math.max(1, Math.round(window.devicePixelRatio || 1)), r = Math.max(7 * kk, s * 0.45);
         const near = (x, y) => x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1;
         const ring = (x, y, dashed) => {
@@ -1402,7 +1414,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         const l = hoverLink.current, kk = Math.max(1, Math.round(window.devicePixelRatio || 1));
         const x = ox + (l[0] + 0.5) * s, y = oy + (l[1] + 0.5) * s, size = Math.max(12 * kk, s * 0.6);
         drawArrow(ctx, x, y, size, l[5] < l[2], kk);
-        if (world.isPlateLink(l)) drawStar(ctx, x + size * 0.45, y - size * 0.45, size, kk);
+        if (hints && world.isPlateLink(l)) drawStar(ctx, x + size * 0.45, y - size * 0.45, size, kk);
       }
       if (budget.n < 0 || budget.over) more = true;
     }
@@ -1733,9 +1745,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
 
     // Locked doors: the key they need, over the door (faint when its number isn't known); a white frame on the
-    // selected one. An unlocked door is drawn open by the World, its key stays.
+    // selected one. An unlocked door is drawn open by the World, its key stays. Only with Door keys on (Labels and
+    // markers).
     const kd = Math.max(1, Math.round(window.devicePixelRatio || 1));
-    for (const { d, f } of visibleDoors(world, v, left, top, right, bottom)) {
+    for (const { d, f } of showDoorKeysRef.current ? visibleDoors(world, v, left, top, right, bottom) : []) {
       const icon = world.iconCanvas(d.keyId), size = Math.round(s * 0.8);
       ctx.imageSmoothingEnabled = size < 32;
       ctx.globalAlpha = d.key ? 1 : 0.6;
@@ -2143,10 +2156,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     return null;
   };
 
-  // The locked door at canvas point p (its tile), or null.
+  // The locked door at canvas point p (its tile), or null (also with its key not shown: Door keys off).
   const doorAtPoint = (p) => {
     const world = worldRef.current, b = viewBox.current;
-    if (!world?.doors || !b) return null;
+    if (!world?.doors || !b || !showDoorKeysRef.current) return null;
     const t = tileAt(p);
     return visibleDoors(world, view.current, b.left, b.top, b.right, b.bottom).find(({ f }) => f[0] === t.x && f[1] === t.y)?.d || null;
   };
@@ -2469,7 +2482,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (showRefresh && ready) worldRef.current?.loadRefresh().then(() => redraw());
     else redraw();
   }, [showRefresh, ready, redraw]);
-  useEffect(() => { redraw(); }, [showLabels, showTownNames, showNpcNames, creaturesPopOut, showShops, showSpawnAmounts, showSpawnTimes, redraw]);
+  useEffect(() => { redraw(); }, [showLabels, showTownNames, showNpcNames, creaturesPopOut, showShops, showSpawnAmounts, showSpawnTimes, showQuestHints, showDoorKeys, redraw]);
   const showRoute = useCallback((path) => {
     const c = canvasRef.current;
     if (!path?.length || !c) return;
@@ -3517,7 +3530,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
               ) : null}
               <div className="tm-section">
                 <div className="tm-section-title">Show on the map</div>
-                <label className="tm-check" title="What the map draws over the game world: names, NPCs popping out, shops, spawn amounts and timers. Turn it off to see the world as the game shows it, e.g. to record it; what's ticked below is kept.">
+                <label className="tm-check" title="What the map draws over the game world: names, NPCs popping out, shops, spawn amounts and timers, quest hints, door keys. Turn it off to see the world as the game shows it, e.g. to record it; what's ticked below is kept.">
                   <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
                   <span>Labels and markers</span>
                   <button
@@ -3550,6 +3563,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                 <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="How long a killed monster takes to come back, in seconds, from the map's spawn file, above the monsters">
                   <input type="checkbox" checked={showSpawnTimes} disabled={!showLabels} onChange={(e) => setShowSpawnTimes(e.target.checked)} />
                   <span>Spawn timers</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="Pressure plates and levers that open a way (gold rings, and an arrow with a star where a way opens), and a pick on hidden mud holes">
+                  <input type="checkbox" checked={showQuestHints} disabled={!showLabels} onChange={(e) => setShowQuestHints(e.target.checked)} />
+                  <span>Quest hints</span>
+                </label>
+                <label className={`tm-check tm-check-sub${showLabels ? '' : ' tm-check-off'}`} title="The key a locked door needs, over the door (click it for the door)">
+                  <input type="checkbox" checked={showDoorKeys} disabled={!showLabels} onChange={(e) => setShowDoorKeys(e.target.checked)} />
+                  <span>Door keys</span>
                 </label>
                 </>)}
                 <label className="tm-check" title="Tiles with the map's refresh flag: restored at server save, so items left there are cleared. Items stay on tiles without the colour.">
