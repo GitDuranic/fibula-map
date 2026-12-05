@@ -4,7 +4,8 @@
 // keep reading"): no click-outside close, × or Ok closes it, and it is dragged by its title to wherever it's in the
 // way least. The page and the place are kept for the next time (in this visit only).
 // Pictures in the text (user 2026-12-05: "some more icons for scrolling etc"): [[token]] in a line becomes a mouse
-// with the part to use in gold, a key cap, or the map's own button.
+// with the part to use in gold, a key cap, or the map's own button. Words you see on screen (menu items, tick
+// boxes, labels) are [[ui:...]]: light gold between quotes (user 2026-12-05: literal texts were hard to read).
 import React from 'react';
 
 const GOLD = '#e8c040';
@@ -52,6 +53,7 @@ function Icon({ t }) {
     case 'gbtn': return <span className={`tm-gbtn tm-gbtn-${arg} tm-help-gbtn`} aria-hidden="true" />;
     case 'btn': return <span className="tm-btn tm-help-fake">{arg}</span>;
     case 'tab': return <span className="tm-fold-out tm-help-fake tm-help-tab">{arg} ›</span>;
+    case 'ui': return <span className="tm-help-ui">{t.slice(3)}</span>;
     case 'ring': return <span className="tm-help-ring" aria-hidden="true" />;
     default: return null;
   }
@@ -67,63 +69,68 @@ const PAGES = [
     t: 'Moving around',
     p: [
       '[[drag]] Drag the map to move it, or use the arrow keys [[key:←]][[key:→]][[key:↑]][[key:↓]].',
-      '[[wheel]] The mouse wheel zooms in and out; so do [[gbtn:zoomin]] [[gbtn:zoomout]] by the minimap and [[key:+]] [[key:-]].',
+      '[[wheel]] The mouse wheel zooms in and out; so do [[gbtn:zoomin]] [[gbtn:zoomout]] by the minimap, and [[key:+]] [[key:-]].',
       '[[gbtn:up]] [[gbtn:down]] or [[key:Page Up]] [[key:Page Down]] go a floor up or down.',
       '[[ctrlwheel]] (or [[key:Ctrl&+]] / [[key:Ctrl&-]]) goes a floor down or up where you look.',
-      '[[click]] Click the minimap to go there. [[btn:Back]] returns to where you were (the browser\'s back key too), [[btn:Home]] or [[key:Home]] shows the whole world.',
-      'Zoomed out, [[click]] click a town\'s name for its Town window (see Selling loot).',
+      '[[click]] Click the minimap to go there.',
+      '[[btn:Back]] returns to where you were (the browser\'s back key too). [[btn:Home]] or [[key:Home]] shows the whole world.',
+      'Zoomed out, [[click]] click a town\'s name for its town window (see Selling loot).',
     ],
   },
   {
     t: 'Search',
     p: [
-      'Type in Search and pick a line with [[click]] or [[key:↑]][[key:↓]] and [[key:Enter]]. You can find:',
-      ['Towns, places and depots: the map goes there; a town also opens its Town window.',
-        'NPCs: the map goes to them and opens their window: what they buy and sell, travel, and their conversation.',
+      'Type in the [[ui:Search]] box and pick a line with [[click]] or [[key:↑]][[key:↓]] and [[key:Enter]]. You can find:',
+      ['Towns, places and depots: the map goes there; a town also opens its town window.',
+        'NPCs: the map goes to them and opens their window: what they buy and sell, where they travel, and [[btn:Conversation]].',
         'Items: every NPC that buys or sells it, with the price.',
         'Monsters: all their spawns are ringed on the map; click one for its window and loot.',
         'Quests: opens the quest\'s guide.',
-        'A position: type x, y, z (e.g. 32369, 32241, 7).'],
+        'A position: type x, y, z, e.g. [[ui:32369, 32241, 7]].'],
     ],
   },
   {
     t: 'Routes',
     p: [
-      '[[right]] Right-click the map: Route from here / Route to here. Or press [[btn:Route]] and fill in From and To; NPC and quest windows have Route here too.',
-      'You get the fastest and the cheapest way, with boats, carpets and teleports, and the walking time. Add destination puts stops in between.',
-      'In the Route panel set your level, haste and boots of haste for the times; tick Exani hur or 3 parcels to climb, and Open all locked doors (or [[click]] click a locked door to unlock it with its key).',
+      '[[right]] Right-click the map and pick [[ui:Route from here]] or [[ui:Route to here]].',
+      'Or press [[btn:Route]] and fill in [[ui:From]] and [[ui:To]]. NPC and quest windows have [[btn:Route here]] too.',
+      'You get the fastest and the cheapest way, with boats, carpets and teleports, and the walking time. [[btn:Add destination]] puts stops in between.',
+      'In the Route panel, set [[ui:Level]], the haste spell and [[ui:Boots of haste]] for the times.',
+      'Tick [[ui:Exani hur (levitate)]] or [[ui:3 parcels]] to climb, and [[ui:Open all locked doors]]. Or [[click]] click a locked door and press [[btn:Unlock]].',
       '[[btn:Share]] copies a link to the route to send to someone.',
     ],
   },
   {
     t: 'Quests',
     p: [
-      '[[tab:Quests]] on the left lists the quests by area with the level needed; find one by name, area or reward. Pick one for its guide.',
+      '[[tab:Quests]] on the left lists the quests by area with the level needed. Type in [[ui:Find a quest, area or reward]] to find one. Pick one for its guide.',
       'The guide shows each step on the map with numbers: who to talk to and what to say ([[click]] click a line to copy it), keys, what to bring, and the reward chest.',
-      '[[btn:Show route]] walks you through a part; tick steps as you go and Done when finished. Each character you add keeps its own done quests.',
+      '[[btn:Show route]] walks you through a part. Tick each step as you go; [[btn:Back a step]] and [[btn:Start over]] undo.',
+      '[[btn:Done]] ticks the quest off. Each character you add with [[btn:New]] keeps its own done quests.',
       '[[ring]] Gold rings on the map are reward chests; [[click]] click one to open its quest.',
     ],
   },
   {
     t: 'Spells',
     p: [
-      '[[tab:Spells]] opens the spellbook: tabs per vocation, each spell with its words, level, magic level and mana.',
-      '[[click]] Click a spell for where to learn it: the teachers per town and the price; click a teacher to go to them.',
+      '[[tab:Spells]] opens the spellbook: a tab per vocation, each spell with its words, level, magic level and mana.',
+      '[[click]] Click a spell for where to learn it: the teachers per town and the price. Click a teacher to go to them.',
     ],
   },
   {
     t: 'Selling loot',
     p: [
       'By item: search the item, or [[click]] click it in a monster or NPC window. The item window lists who buys it, for how much, and where.',
-      'By town: [[click]] click a town\'s name (zoomed out) or search the town. The Town window shows the loot that sells best in that town, and to which NPC.',
+      'By town: [[click]] click a town\'s name (zoomed out) or search the town. The town window shows the loot that sells best in that town, and to which NPC.',
       'By monster: [[click]] click a monster on the map (zoomed in) for all its loot; click an item for its buyers.',
     ],
   },
   {
     t: 'Right-click and exiva',
     p: [
-      '[[right]] Right-click the map for Route from / to here, Add destination, Clear route, and Exiva here.',
-      'Exiva here: give the answer (direction and distance) and the map marks where the player can be. Add more exivas, also from a friend, to narrow it down.',
+      '[[right]] Right-click the map for [[ui:Route from here]], [[ui:Route to here]], [[ui:Add destination here]], [[ui:Clear route]] and [[ui:Exiva here]].',
+      '[[ui:Exiva here]]: give the answer (distance and direction) and the map marks where the player can be.',
+      '[[ui:Add exiva here]] adds another one, also a friend\'s, to narrow it down.',
       '[[click]] Click an NPC for its window, a monster for its spawn, a door for its key.',
     ],
   },
@@ -131,11 +138,12 @@ const PAGES = [
     t: 'Settings',
     p: [
       '[[btn:Settings]] opens them:',
-      ['Map version: 7.1 or 7.2; quests, NPCs and monsters follow it.',
-        'Labels and markers: everything the map draws over the game. Fold it open (▸) for each one: town names, NPC names, creatures pop out (larger and over roofs when zoomed out), shops, spawn amounts, spawn timers, quest hints (plates, levers, mud holes) and door keys. Off: the world as the game shows it.',
-        'Refresh tiles: coloured tiles are reset at server save, so items left there are gone.',
-        'Players in houses: who rents each house.',
-        'Cinematic mode: camera moves for recording films (adds a Cinema tab).'],
+      ['[[ui:Map version]]: 7.1 or 7.2; quests, NPCs and monsters follow it.',
+        '[[ui:Labels and markers]]: everything the map draws over the game. Off: the world as the game shows it.',
+        'Fold it open with ▸ for each one: [[ui:Town names]], [[ui:NPC names]], [[ui:Creatures pop out]] (larger and over roofs when zoomed out), [[ui:Shops]], [[ui:Spawn amounts]], [[ui:Spawn timers]], [[ui:Quest hints]] (plates, levers, mud holes) and [[ui:Door keys]].',
+        '[[ui:Refresh tiles]]: coloured tiles are reset at server save, so items left there are gone.',
+        '[[ui:Players in houses]]: who rents each house.',
+        '[[ui:Cinematic mode]]: camera moves for recording films (adds a [[tab:Cinema]] tab).'],
       'Hover over a button or tick box for a short explanation of it.',
     ],
   },

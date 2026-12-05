@@ -651,3 +651,7 @@
 .tm-help .tm-help-buttons .tm-btn { height: 22px; font-size: 12px; }
 .tm-help-key { height: 17px; font-size: 12px; line-height: 16px; }
 .tm-help-mouse { transform: scale(1.2); margin: 0 2px; }
+/* Words seen on screen in the help (user 2026-12-05): light gold between quotes, kept on one line */
+.tm-help-ui { color: #f0d890; white-space: nowrap; }
+.tm-help-ui::before { content: '\201C'; color: #a09060; }
+.tm-help-ui::after { content: '\201D'; color: #a09060; }
