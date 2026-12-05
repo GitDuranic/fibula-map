@@ -129,7 +129,8 @@ const PAGES = [
     t: 'Right-click and exiva',
     p: [
       '[[right]] Right-click the map for [[ui:Route from here]], [[ui:Route to here]], [[ui:Add destination here]], [[ui:Clear route]] and [[ui:Exiva here]].',
-      '[[ui:Exiva here]]: give the answer (distance and direction) and the map marks where the player can be.',
+      '[[ui:Exiva here]]: give the answer ([[ui:Distance]] and [[ui:Direction]]) in the exiva box at the top right, or [[click]] click the zone on the map that matches the answer your exiva gave. The map marks where the player can be.',
+      'The exiva box at the top right shows under [[ui:Next exiva from:]] where best to travel to, to get the most information possible from your next exiva.',
       '[[ui:Add exiva here]] adds another one, also a friend\'s, to narrow it down.',
       '[[click]] Click an NPC for its window, a monster for its spawn, a door for its key.',
     ],
