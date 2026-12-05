@@ -629,3 +629,25 @@
 .tm-help-fake.tm-help-tab { position: static; box-shadow: none; line-height: 14px; }
 .tm-help-ring { display: inline-block; vertical-align: middle; width: 11px; height: 11px; border: 2px solid #e8c040; border-radius: 50%; box-sizing: border-box; }
 .tm-help-text { line-height: 1.6; }
+/* Bigger help (user 2026-12-05: "a little bigger ... more readable"): wider, larger text, more room between lines */
+.tm-help { width: 440px; }
+.tm-help .tm-window-body { padding: 8px 12px 6px; }
+.tm-help .tm-section { min-height: 260px; font-size: 12px; }
+.tm-help .tm-section-title { font-size: 13px; margin-bottom: 4px; }
+.tm-help-text { margin: 6px 0; line-height: 1.7; }
+.tm-help-list { line-height: 1.6; padding-left: 18px; }
+.tm-help-list li { margin: 4px 0; }
+.tm-help-topics { gap: 4px; margin-bottom: 8px; }
+.tm-help-topics .tm-btn { height: 20px; padding: 0 8px; }
+.tm-help-topics .tm-btn.tm-btn-on { padding: 1px 7px 0 9px; }
+.tm-help-key { height: 16px; min-width: 15px; font-size: 11px; line-height: 15px; }
+.tm-help-mouse { transform: scale(1.1); }
+.tm-help { width: 520px; }
+.tm-help .tm-window-title { height: 22px; font-size: 12px; }
+.tm-help .tm-section { min-height: 300px; font-size: 13px; }
+.tm-help .tm-section-title { font-size: 14px; }
+.tm-help-topics .tm-btn { height: 22px; padding: 0 9px; font-size: 12px; }
+.tm-help-topics .tm-btn.tm-btn-on { padding: 1px 8px 0 10px; }
+.tm-help .tm-help-buttons .tm-btn { height: 22px; font-size: 12px; }
+.tm-help-key { height: 17px; font-size: 12px; line-height: 16px; }
+.tm-help-mouse { transform: scale(1.2); margin: 0 2px; }
