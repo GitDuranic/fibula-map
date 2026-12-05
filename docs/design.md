@@ -610,6 +610,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - **Shown:** the Route panel says "Bring: rope, shovel, scythe" under the time. A quest's bring list adds the scythe / machete with the rope and shovel it already added from the route ("wheat / jungle grass to cut on the way").
 - Needs a reconvert of every map-data folder (done for both).
 
+### Reward chests on the map again (built 2026-12-05)
+- **Asked (user):** "before we had it so quest reward chests had the golden circle around them, with the new quest system we no longer have that. can we readd that with the name of the quest above it? then when you click the chest it opens the quest in the quest window?"
+- **Data:** every quest's Reward steps, read once at load with one REST call (`fetchRewardSteps` in `engine/questdb.js`: `map_quest_steps` with `kind=reward` and a spot, plus each part's `map_only`). No database step needed. Only quests in this map's version (`world.quests`), and not a step or part for another version (`onMap`, as `forMap`). A guide read or edited since the load replaces that quest's chests (`world.setQuestRewards`), so an editor's new Reward step shows without reloading.
+- **Look (as slice 10):** from zoom 16, where the floor is shown (`npcFrame`): the step's object (else the chest 2472) in a gold ring, white for the open quest; the quest's name in gold above one chest per group (same quest, same floor, within 3 tiles; `world.questChests()`).
+- **Click:** opens the quest in the quest panel (its guide then shows on the map). A chest the open quest's step markers already draw on the same spot is left to them (no double ring).
+- Checked in the browser on 7.2: Adorned UH Rune Quest chest at 33136,31601,15 with its name; click opened the quest, the chest became the guide's step 9 marker.
+
 ### Slice 14a: editors mark locked doors "Not locked" (built 2026-11-22)
 - **Choices (user, 2026-11-22):** the marks live in **Supabase** (works on Ryndean's site, everyone's routes use them), they cover **any tile** (14a doors, 14b blocked tiles) and they are **per map version** (this door is already a normal door on the 7.2 map).
 - **Table `map_tile_fixes`** (database step 15, `supabase/migrations/0015_map_tile_fixes.sql`): `map`, `x`, `y`, `z`, `kind` ('passable'), who and when. Everyone reads it, only the editors (`map_is_editor()`) add and remove marks. One mark per tile per map.

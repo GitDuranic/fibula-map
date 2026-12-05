@@ -604,6 +604,21 @@ function searchedRect(kd, f, ox, oy, s, k) {
 
 // A Reward step's ring (13i; it was the old quest chests' ring): centre and radius on the canvas.
 const questRing = (f, ox, oy, s, k) => ({ cx: ox + (f[0] + 0.5) * s, cy: oy + (f[1] + 0.5) * s, r: Math.max(9 * k, s * 0.55) });
+// Reward chests (user 2026-12-05, back from slice 10): every quest's Reward steps as a chest in a gold ring, the
+// quest's name above, from CHESTS_FROM, where their floor is shown (as NPCs, npcFrame). A click opens the quest.
+// A chest the open quest's step markers already draw (same spot) is left to them.
+const CHESTS_FROM = 16;
+function visibleQuestChests(world, v, left, top, right, bottom, marks) {
+  if (v.zoom < CHESTS_FROM || !world.questChests) return [];
+  const taken = new Set((marks || []).map((m) => m.pos.join(',')));
+  const out = [];
+  for (const c of world.questChests().chests) {
+    if (taken.has(c.p.join(','))) continue;
+    const f = npcFrame(c, v.z, v.cut);
+    if (f && f[0] >= left - 2 && f[0] <= right + 2 && f[1] >= top - 2 && f[1] <= bottom + 2) out.push({ c, f });
+  }
+  return out;
+}
 
 // The guide's step markers (13d-2), from zoom STEPS_FROM: a circle over the step's tile; the step you're on larger.
 const STEPS_FROM = 4;
@@ -916,6 +931,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const [guideQ, setGuideQ] = useState(null);
   const guide = guideQ ? { quest: guideQ, guide: guides[guideQ.db.id]?.guide ?? null, error: guides[guideQ.db.id]?.error ?? null } : null;
   const [editStep, setEditStep] = useState(null); // the step whose form is open (editors)
+  // The reward chests on the map follow the guides as read or edited since the map loaded.
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world?.setQuestRewards) return;
+    let changed = false;
+    for (const g of Object.values(guides)) if (g.guide && !g.guide.missing && world.setQuestRewards(g.guide)) changed = true;
+    if (changed) redraw();
+  }, [guides]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadGuide = useCallback(async (q) => {
     if (!dbCfg || !q?.db) return null;
     const id = q.db.id;
@@ -1615,6 +1638,36 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
 
 
+    // Reward chests (user 2026-12-05): the chest in a gold ring (white for the open quest), then the quests' names
+    // in gold above them (one per group of a quest's chests).
+    {
+      const kq = Math.max(1, Math.round(window.devicePixelRatio || 1));
+      const openQ = selectedQuest.current?.quest;
+      for (const { c, f } of visibleQuestChests(world, v, left, top, right, bottom, stepMarks.current?.marks)) {
+        const r = questRing(f, ox, oy, s, kq);
+        ctx.beginPath(); ctx.arc(r.cx, r.cy, r.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
+        ctx.strokeStyle = c.quest === openQ ? '#ffffff' : '#ffd700'; ctx.lineWidth = 2 * kq; ctx.stroke();
+        const size = Math.round(r.r * 1.5);
+        ctx.imageSmoothingEnabled = size < 32;
+        ctx.drawImage(world.iconCanvas(c.id), Math.round(r.cx - size / 2), Math.round(r.cy - size / 2), size, size);
+      }
+      if (v.zoom >= CHESTS_FROM && world.questChests) {
+        const fq = Math.max(kq, Math.round(s / 32));
+        ctx.imageSmoothingEnabled = false;
+        for (const l of world.questChests().labels) {
+          const f = npcFrame(l, v.z, v.cut);
+          if (!f || f[0] < left - 10 || f[0] > right + 10 || f[1] < top - 2 || f[1] > bottom + 2) continue;
+          const r = questRing(f, ox, oy, s, kq), t = l.quest.db?.name || l.quest.n, w = textWidth(world.font, t) * fq;
+          ctx.save();
+          ctx.translate(Math.round(r.cx - w / 2), Math.round(r.cy - r.r - 13 * fq));
+          ctx.scale(fq, fq);
+          drawText(ctx, world.font, t, 0, 0, '#ffd700');
+          ctx.restore();
+        }
+      }
+    }
+
     // The guide's steps (13d-2): numbered circles on the current segment's steps (where their floor is shown, as
     // NPCs). The step you're on is white and larger, done steps are faint, the ones still to do gold.
     if (stepMarks.current && v.zoom >= STEPS_FROM) {
@@ -2076,6 +2129,19 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     return best;
   };
 
+
+  // The reward chest at canvas point p (inside its ring), or null.
+  const chestAtPoint = (p) => {
+    const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
+    if (!world?.questChests || !c || !b) return null;
+    const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
+    const k = Math.max(1, Math.round(window.devicePixelRatio || 1));
+    for (const { c: ch, f } of visibleQuestChests(world, v, b.left, b.top, b.right, b.bottom, stepMarks.current?.marks)) {
+      const r = questRing(f, ox, oy, s, k);
+      if (Math.hypot(p.x - r.cx, p.y - r.cy) <= r.r) return ch;
+    }
+    return null;
+  };
 
   // The locked door at canvas point p (its tile), or null.
   const doorAtPoint = (p) => {
@@ -2850,7 +2916,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       plateTipAt(e, seen);
       const l = floorChangeAtPoint(p);
       setHoverLink(l);
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || townAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || chestAtPoint(p) || townAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
       return;
     }
     setHoverLink(null);
@@ -2941,7 +3007,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         }
         return;
       }
-      const p = toCanvas(e), tw = townAtPoint(p);
+      const p = toCanvas(e), ch = chestAtPoint(p);
+      if (ch) { if (selectedQuest.current?.quest !== ch.quest) selectQuest({ quest: ch.quest }); else setQuestsOpen(true); return; }
+      const tw = townAtPoint(p);
       if (tw) { openTown(tw); return; }
       const sh = shopAtPoint(p);
       if (sh) { selectShop(sh); return; }

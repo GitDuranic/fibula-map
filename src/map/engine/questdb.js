@@ -34,3 +34,21 @@ export function questsDone() {
 export function saveQuestsDone(set) {
   try { localStorage.setItem(charKey(DONE_KEY), JSON.stringify([...set])); } catch { /* private mode */ }
 }
+
+// Every quest's Reward steps (user 2026-12-05: the reward chests in gold rings with the quest's name, as before the
+// quest guides), each with its part's map_only (as forMap: a step of a part for another map version isn't shown).
+//   [{ id, quest_id, segment_id, x, y, z, object, map_only, seg_map_only }]
+export async function fetchRewardSteps(cfg) {
+  const get = async (table, query) => {
+    const res = await fetch(`${cfg.url}/rest/v1/${table}?${query}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
+    if (res.status === 404) return []; // database step 3 not run yet
+    if (!res.ok) throw new Error(`${table}: ${res.status}`);
+    return res.json();
+  };
+  const [steps, segs] = await Promise.all([
+    get('map_quest_steps', 'select=*&kind=eq.reward&x=not.is.null&order=sort,id'),
+    get('map_quest_segments', 'select=id,map_only'),
+  ]);
+  const segMap = new Map(segs.map((s) => [s.id, s.map_only ?? null]));
+  return steps.map((t) => ({ ...t, seg_map_only: segMap.get(t.segment_id) ?? null }));
+}

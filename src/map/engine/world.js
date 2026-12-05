@@ -1,7 +1,7 @@
 // Loads the converted map data and draws it in chunks, cached as canvases.
 import { drawTile, TILE } from './render.js';
 import { questKey } from './questdata.js';
-import { fetchQuests } from './questdb.js';
+import { fetchQuests, fetchRewardSteps } from './questdb.js';
 import { colourOutfit } from './outfit.js';
 
 const loadImage = (src) => new Promise((resolve, reject) => {
@@ -163,9 +163,44 @@ export class World {
   //   quests: [{ n, level, area, reward, v, wiki, onList, db, listed }]
   async loadQuests() {
     const db = this.questDbCfg ? fetchQuests(this.questDbCfg).catch((e) => { this.questDbError = String(e.message || e); return null; }) : null;
+    const rewards = this.questDbCfg ? fetchRewardSteps(this.questDbCfg).catch(() => []) : null;
     const quests = await loadJson(`${this.base}/quests.json`).catch(() => []);
     this.questDb = db ? await db : null;
+    this.rewardSteps = rewards ? await rewards : [];
     this.setQuests(quests);
+  }
+
+  // A quest's Reward steps as its guide (the raw one, every version's parts) has them now: an editor changed them,
+  // or the guide was read again. True when they changed.
+  setQuestRewards(guide) {
+    const mine = guide.segments.flatMap((s) => s.steps.filter((t) => t.kind === 'reward' && t.x != null).map((t) => ({ ...t, seg_map_only: s.map_only ?? null })));
+    const before = (this.rewardSteps || []).filter((t) => t.quest_id === guide.questId);
+    const key = (l) => l.map((t) => [t.id, t.x, t.y, t.z, t.object, t.map_only, t.seg_map_only].join(':')).join('|');
+    if (key(before) === key(mine)) return false;
+    this.rewardSteps = [...(this.rewardSteps || []).filter((t) => t.quest_id !== guide.questId), ...mine];
+    return true;
+  }
+
+  // The reward chests on this map version (user 2026-12-05): each listed quest's Reward steps (not of a part or step
+  // for another version), and one label per group of a quest's chests on one floor within 3 tiles (as slice 10).
+  //   { chests: [{ p, id, quest }], labels: [{ p, quest }] }
+  questChests() {
+    const v = this.chestsView;
+    if (v && v.quests === this.quests && v.steps === this.rewardSteps && v.version === this.version) return v;
+    const byId = new Map((this.quests || []).filter((q) => q.db).map((q) => [q.db.id, q]));
+    const chests = [];
+    for (const t of this.rewardSteps || []) {
+      const quest = byId.get(t.quest_id);
+      if (!quest || !this.onMap(t) || !this.onMap({ map_only: t.seg_map_only })) continue;
+      chests.push({ p: [t.x, t.y, t.z], id: t.object || 2472, quest });
+    }
+    const labels = [];
+    for (const c of chests) {
+      const near = labels.some((l) => l.quest === c.quest && l.p[2] === c.p[2] && Math.abs(l.p[0] - c.p[0]) <= 3 && Math.abs(l.p[1] - c.p[1]) <= 3);
+      if (!near) labels.push({ p: c.p, quest: c.quest });
+    }
+    this.chestsView = { quests: this.quests, steps: this.rewardSteps, version: this.version, chests, labels };
+    return this.chestsView;
   }
 
   setQuests(quests) {
