@@ -120,9 +120,9 @@ const PAGES = [
   {
     t: 'Selling loot',
     p: [
-      'By item: search the item, or [[click]] click it in a monster or NPC window. The item window lists who buys it, for how much, and where.',
-      'By town: [[click]] click a town\'s name (zoomed out) or search the town. The town window shows the loot that sells best in that town, and to which NPC.',
-      'By monster: [[click]] click a monster on the map (zoomed in) for all its loot; click an item for its buyers.',
+      'By item: search the item. The item window lists who buys it, for how much, and where.',
+      'By town: [[click]] click a town\'s name or search the town. The town window shows the loot that sells best in that town, and to which NPC.',
+      'By monster: [[click]] click a monster on the map for all its loot; click an item for its buyers.',
     ],
   },
   {
