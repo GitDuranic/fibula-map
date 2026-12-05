@@ -69,12 +69,11 @@ const PAGES = [
     t: 'Moving around',
     p: [
       '[[drag]] Drag the map to move it, or use the arrow keys [[key:←]][[key:→]][[key:↑]][[key:↓]].',
-      '[[wheel]] The mouse wheel zooms in and out; so do [[gbtn:zoomin]] [[gbtn:zoomout]] by the minimap, and [[key:+]] [[key:-]].',
+      '[[wheel]] The mouse wheel zooms in and out, or use [[gbtn:zoomin]] [[gbtn:zoomout]] by the minimap or [[key:+]] [[key:-]] on the keyboard.',
       '[[gbtn:up]] [[gbtn:down]] or [[key:Page Up]] [[key:Page Down]] go a floor up or down.',
-      '[[ctrlwheel]] (or [[key:Ctrl&+]] / [[key:Ctrl&-]]) goes a floor down or up where you look.',
+      '[[ctrlwheel]] Control + scroll (or [[key:Ctrl&+]] / [[key:Ctrl&-]]) goes a floor down or up where you look.',
       '[[click]] Click the minimap to go there.',
       '[[btn:Back]] returns to where you were (the browser\'s back key too). [[btn:Home]] or [[key:Home]] shows the whole world.',
-      'Zoomed out, [[click]] click a town\'s name for its town window (see Selling loot).',
     ],
   },
   {
