@@ -572,3 +572,4 @@
 }
 .tm-town-mark:hover { color: #fff; }
 .tm-town-hidden .tm-town-sell { opacity: 0.55; }
+.tm-route-link { width: 100%; box-sizing: border-box; margin-top: 4px; } /* the link to copy by hand (slice 25) */

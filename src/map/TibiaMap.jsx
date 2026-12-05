@@ -15,7 +15,8 @@ import ItemWindow from './ItemWindow.jsx';
 import TownWindow from './TownWindow.jsx';
 import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
-import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
+import { routeLink, readRouteLink, clearRouteLink } from './engine/routelink.js';
+import { createRouter, routeTime, joinLegs, joinRoutes, CLIMB_SPELL, CLIMB_PARCELS } from './engine/router.js';
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
 import { fetchNotLoot, setNotLoot } from './engine/notloot.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
@@ -59,12 +60,14 @@ const START = { x: 32369, y: 32221, z: 7, zoom: 32 }; // Thais
 // id: in the link (?map=72) and the browser's memory; url: the data folder (convert-map.js --out).
 export const MAPS = [{ id: '71', label: '7.1', url: '/map-data' }, { id: '72', label: '7.2', url: '/map-data-72' }];
 export const DEFAULT_MAP = '72';
-// The version to open: ?map= in the link, else the one chosen last in this browser, else the default.
+// The version to open: ?map= in the link, else the one chosen last in this browser, else the default. A shared
+// route's ?map= counts without syncUrl too (slice 25: the route is on that version).
 function startMap(maps, def, syncUrl) {
   const ok = (id) => (maps.some((m) => m.id === id) ? id : null);
   let saved = null;
   try { saved = window.localStorage.getItem('tm-map'); } catch { /* storage blocked: fine */ }
-  return (syncUrl && ok(new URLSearchParams(window.location.search).get('map'))) || ok(saved) || ok(def) || maps[0].id;
+  const q = new URLSearchParams(window.location.search);
+  return ((syncUrl || q.has('route')) && ok(q.get('map'))) || ok(saved) || ok(def) || maps[0].id;
 }
 
 const nearestZoom = (s) => ZOOMS.reduce((b, z) => (Math.abs(Math.log(z / s)) < Math.abs(Math.log(b / s)) ? z : b), ZOOMS[0]);
@@ -2426,7 +2429,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       r.stops ||= [];
       // Pressure plates (slice 18): helpers = the other players this route may use (asked in a box, for this route
       // only); maxHelpers = the most it may still offer (a No lowers it). A new start, stop or destination asks again.
-      if ('from' in change || 'to' in change || 'stops' in change) { r.helpers = 0; r.maxHelpers = 2; }
+      // A shared route (slice 25) brings its answer along.
+      if (('from' in change || 'to' in change || 'stops' in change) && !('helpers' in change)) { r.helpers = 0; r.maxHelpers = 2; }
+      // A search again without moving the view (doors, level, ...) while the first one is still busy, e.g. the
+      // editors' tile fixes coming in just after a shared link opened (slice 25), still flies to the route and keeps
+      // a shared route's "cheapest".
+      const first = !keepView || (old.busy && !!old.unshown);
+      r.unshown = first;
+      if (!('wantPick' in change) && !keepView) r.wantPick = 0;
       r.helpers ??= 0; r.maxHelpers ??= 2; r.offer = null;
       routePath.current = null;
       if (r.from && r.to) {
@@ -2435,7 +2445,11 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         router.current ||= createRouter(dataUrl);
         const speed = speedOf(charRef.current); // the time shown is worked out again when the settings change
         const pts = [r.from, ...r.stops, r.to];
-        const legArgs = (i) => [pts[i].pos, pts[i + 1].pos, speed, Number(charRef.current.level) || 1, routeDoors(), climbOf(charRef.current)];
+        // A shared route (slice 25) climbs and opens doors as its link says, not as this browser's settings do.
+        const sh = r.shared;
+        const doorsNow = sh?.doors ? { ...routeDoors(), all: sh.doors.all, open: sh.doors.open } : routeDoors();
+        const climbNow = sh ? sh.climb : climbOf(charRef.current);
+        const legArgs = (i) => [pts[i].pos, pts[i + 1].pos, speed, Number(charRef.current.level) || 1, doorsNow, climbNow];
         const stale = () => seq !== routeSeq.current; // a newer request
         // Every leg with this many helpers, one after another (the worker answers one at a time anyway).
         const searchLegs = async (helpers) => {
@@ -2466,8 +2480,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           }
           const path = res.routes?.[0].path || null;
           routePath.current = path;
-          setRoute((cur) => ({ ...cur, busy: false, cheapBusy: !!res.cheaper, result: res, pick: 0, offer }));
-          if (path && !keepView) showRoute(path); else redraw();
+          setRoute((cur) => ({ ...cur, busy: false, cheapBusy: !!res.cheaper, result: res, pick: 0, offer, unshown: false }));
+          if (path && first) showRoute(path); else redraw();
           if (!res.cheaper) return;
           // The cheapest way of each leg that costs gold; the others stay as they are.
           const cheap = [];
@@ -2482,6 +2496,11 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           setRoute((cur) => {
             const fast = cur.result?.routes?.[0];
             const routes = fast && c.gold < fast.gold ? [fast, c] : cur.result.routes;
+            if (cur.wantPick === 1 && routes.length > 1) { // a shared link that showed the cheapest (slice 25)
+              routePath.current = routes[1].path;
+              redraw();
+              return { ...cur, cheapBusy: false, result: { ...cur.result, routes }, pick: 1, wantPick: 0 };
+            }
             return { ...cur, cheapBusy: false, result: { ...cur.result, routes } };
           });
         })();
@@ -2526,7 +2545,33 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   useEffect(() => {
     if (routeRef.current.from && routeRef.current.to) updateRoute({}, true);
   }, [oracleLevel, climb, doorsKey, updateRoute]); // (updateRoute changes with dataUrl: another map version searches again, 15a)
-  const clearRoute = () => { routeSeq.current++; router.current?.cancel(); routePath.current = null; setRoute({ open: false, from: null, stops: [], to: null, result: null, pick: 0, busy: false }); redraw(); };
+  // A shared route link (slice 25): opened once the map has loaded, then taken out of the address.
+  const linkDone = useRef(false);
+  useEffect(() => {
+    if (!ready || linkDone.current) return;
+    linkDone.current = true;
+    const l = readRouteLink();
+    clearRouteLink();
+    if (!l) return;
+    const p = l.points;
+    updateRoute({ from: p[0], stops: p.slice(1, -1), to: p[p.length - 1], helpers: l.helpers, maxHelpers: l.helpers,
+      wantPick: l.pick, shared: { climb: l.climb, doors: l.doors } });
+  }, [ready, updateRoute]);
+  // The Share button: the link to this route, with its choices.
+  const shareLink = () => routeLink(route, {
+    mapId: fixedUrl ? null : mapId,
+    climb: route.shared ? route.shared.climb : climbOf(char),
+    doors: route.shared?.doors || doors,
+  });
+  // The panel's ticks: a shared route's own climb, else this browser's (which a shared route leaves alone).
+  const panelChar = route.shared ? { ...char, levitate: !!(route.shared.climb & CLIMB_SPELL), parcels: !!(route.shared.climb & CLIMB_PARCELS) } : char;
+  const onPanelChar = (c) => {
+    if (!route.shared) { setChar(c); return; }
+    const climb = climbOf(c);
+    setChar({ ...c, levitate: char.levitate, parcels: char.parcels });
+    if (climb !== route.shared.climb) updateRoute({ shared: { ...route.shared, climb } }, true);
+  };
+  const clearRoute = () => { routeSeq.current++; router.current?.cancel(); routePath.current = null; setRoute({ open: false, from: null, stops: [], to: null, result: null, pick: 0, busy: false, shared: null }); redraw(); };
 
   // Opening a quest (from the list or search; was "I'm on this quest", user 2026-11-21): the view goes to its (last) Reward step,
   // else its last step with a spot, once the guide is loaded; the route through the current part is drawn as always.
@@ -2718,6 +2763,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     doorsRef.current = st;
     setDoorsState(st);
     try { window.localStorage.setItem('tm-doors', JSON.stringify(st)); } catch { /* storage blocked: fine */ }
+    // A shared route's doors (slice 25) end here: the route goes on with this browser's doors.
+    if (routeRef.current.shared?.doors) setRoute((cur) => (cur.shared ? { ...cur, shared: { ...cur.shared, doors: null } } : cur));
     worldRef.current?.doorsChanged();
     redraw();
   };
@@ -3327,12 +3374,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         {locNote && <div className="tm-panel tm-error">{locNote}</div>}
         {route.open && world && (
           <RoutePanel
-            world={world} route={route} char={char} onChar={setChar}
+            world={world} route={route} char={panelChar} onChar={onPanelChar} onShare={shareLink}
             onFrom={(pt) => updateRoute({ from: pt })} onTo={(pt) => updateRoute({ to: pt })}
             onSwap={() => updateRoute({ from: route.to, stops: [...route.stops].reverse(), to: route.from })}
             onPoints={(pts) => updateRoute({ from: pts[0], stops: pts.slice(1, -1), to: pts[pts.length - 1] })}
             onShow={() => showRoute(route.result?.routes?.[route.pick]?.path)} onPick={pickRoute}
-            onClose={clearRoute} doorsAll={doors.all} onDoorsAll={(all) => setDoors({ ...doors, all })} onOffer={answerOffer}
+            onClose={clearRoute} doorsAll={route.shared?.doors ? route.shared.doors.all : doors.all} onDoorsAll={(all) => setDoors({ ...doors, all })} onOffer={answerOffer}
           />
         )}
         {mon && world && (

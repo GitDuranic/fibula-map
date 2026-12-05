@@ -112,7 +112,8 @@ const LegList = ({ legs }) => (
 // route.offer (slice 18): a way through pressure plates that needs other players, faster than the route shown or the
 // only one: { helpers, plates, saves (ms) | null (the only way) }; onOffer(yes) answers the box (for this route only).
 // onPoints(list): From, the stops and To as one list, after a stop is moved, removed or added (slice 19a).
-export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onPoints, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll, onOffer }) {
+// onShare(): the link to this route (slice 25), copied by the Share button.
+export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, onPoints, onSwap, onClose, onShow, onPick, doorsAll, onDoorsAll, onOffer, onShare }) {
   const routes = route.result?.routes || [];
   const r = routes[route.pick] || routes[0];
   const speed = speedOf(char);
@@ -126,6 +127,17 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
   const stops = route.stops || [];
   const pts = [route.from, ...stops, route.to];
   const [adding, setAdding] = useState(false); // the empty field for one more destination
+  // Share (slice 25): 'copied' for 2 s, or the link itself when the browser won't copy (shown to copy by hand).
+  const [shared, setShared] = useState(null);
+  const share = async () => {
+    const link = onShare();
+    try {
+      // A browser may leave it waiting (no focus, a permission): after 1 s the link is shown instead.
+      await Promise.race([navigator.clipboard.writeText(link), new Promise((_, no) => setTimeout(no, 1000))]);
+      setShared('copied');
+      setTimeout(() => setShared((x) => (x === 'copied' ? null : x)), 2000);
+    } catch { setShared(link); }
+  };
   const canAdd = !!(route.from && route.to) && stops.length < MAX_STOPS;
   // Move place i one up or down, or take it out.
   const move = (i, d) => { const l = [...pts]; [l[i], l[i + d]] = [l[i + d], l[i]]; onPoints(l); };
@@ -191,8 +203,12 @@ export default function RoutePanel({ world, route, char, onChar, onFrom, onTo, o
           <input type="checkbox" checked={doorsAll} onChange={(e) => onDoorsAll(e.target.checked)} /> Open all locked doors
         </label>
         <div className="tm-route-actions">
+          <button type="button" className="tm-btn" onClick={share} disabled={!route.from || !route.to} title="Copy a link to this route, to send to someone">{shared === 'copied' ? 'Link copied' : 'Share'}</button>
           <button type="button" className="tm-btn" onClick={onShow} disabled={!r} title="Show the whole route">Show</button>
         </div>
+        {shared && shared !== 'copied' && (
+          <input className="tm-input tm-route-link" readOnly value={shared} autoFocus onFocus={(e) => e.target.select()} onBlur={() => setShared(null)} aria-label="Link to this route" />
+        )}
         <div className="tm-route-result">
           {route.busy && 'Finding the way...'}
           {!route.busy && route.result?.error && !route.offer && <span className="tm-error">{route.result.error}</span>}
