@@ -627,6 +627,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - **Data:** every quest's Reward steps, read once at load with one REST call (`fetchRewardSteps` in `engine/questdb.js`: `map_quest_steps` with `kind=reward` and a spot, plus each part's `map_only`). No database step needed. Only quests in this map's version (`world.quests`), and not a step or part for another version (`onMap`, as `forMap`). A guide read or edited since the load replaces that quest's chests (`world.setQuestRewards`), so an editor's new Reward step shows without reloading.
 - **Look (as slice 10):** from zoom 16, where the floor is shown (`npcFrame`): the step's object (else the chest 2472) in a gold ring, white for the open quest; the quest's name in gold above one chest per group (same quest, same floor, within 3 tiles; `world.questChests()`).
 - **Click:** opens the quest in the quest panel (its guide then shows on the map). A chest the open quest's step markers already draw on the same spot is left to them (no double ring).
+- **With Ryndean's Labels and markers (2026-12-05):** the chests and their names count as **Quest hints**: hidden (and not clickable) with that tick or the switch off. In a cinematic film they show as set there, all gold (no open quest, no step markers in a film).
 - Checked in the browser on 7.2: Adorned UH Rune Quest chest at 33136,31601,15 with its name; click opened the quest, the chest became the guide's step 9 marker.
 
 ### Slice 14a: editors mark locked doors "Not locked" (built 2026-11-22)

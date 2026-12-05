@@ -1817,11 +1817,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
 
 
     // Reward chests (user 2026-12-05): the chest in a gold ring (white for the open quest), then the quests' names
-    // in gold above them (one per group of a quest's chests).
-    {
+    // in gold above them (one per group of a quest's chests). Only with Quest hints on (Labels and markers), also in
+    // a film (which has no step markers, so the open quest's chests are drawn here too, gold).
+    if (showQuestHintsRef.current) {
       const kq = Math.max(1, Math.round(window.devicePixelRatio || 1));
-      const openQ = selectedQuest.current?.quest;
-      for (const { c, f } of visibleQuestChests(world, v, left, top, right, bottom, stepMarks.current?.marks)) {
+      const openQ = clean ? null : selectedQuest.current?.quest;
+      for (const { c, f } of visibleQuestChests(world, v, left, top, right, bottom, clean ? null : stepMarks.current?.marks)) {
         const r = questRing(f, ox, oy, s, kq);
         ctx.beginPath(); ctx.arc(r.cx, r.cy, r.r, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
@@ -2366,7 +2367,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   // The reward chest at canvas point p (inside its ring), or null.
   const chestAtPoint = (p) => {
     const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
-    if (!world?.questChests || !c || !b) return null;
+    if (!world?.questChests || !c || !b || !showQuestHintsRef.current) return null;
     const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s);
     const k = Math.max(1, Math.round(window.devicePixelRatio || 1));
     for (const { c: ch, f } of visibleQuestChests(world, v, b.left, b.top, b.right, b.bottom, stepMarks.current?.marks)) {
