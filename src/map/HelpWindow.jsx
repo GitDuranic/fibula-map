@@ -106,7 +106,7 @@ const PAGES = [
       '[[tab:Quests]] on the left lists the quests by area with the level needed. Type in [[ui:Find a quest, area or reward]] to find one. Pick one for its guide.',
       'The guide shows each step on the map with numbers: who to talk to and what to say ([[click]] click a line to copy it), keys, what to bring, and the reward chest.',
       '[[btn:Show route]] walks you through a part. Tick each step as you go; [[btn:Back a step]] and [[btn:Start over]] undo.',
-      '[[btn:Done]] ticks the quest off. Each character you add with [[btn:New]] keeps its own done quests.',
+      '[[btn:Done]] ticks the quest on the quest list. Create a profile with the [[btn:New]] button to keep track of each character\'s quest progress.',
       '[[ring]] Gold rings on the map are reward chests; [[click]] click one to open its quest.',
     ],
   },
