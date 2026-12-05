@@ -3877,7 +3877,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           <div className="tm-goto-tools">
             <button type="button" className="tm-btn" onClick={() => setRoute((r) => ({ ...r, open: true }))} title="Plan a route (or right-click the map)">Route</button>
             <button type="button" className="tm-btn" onClick={() => setSettingsOpen(true)} title="Settings: the map version and what the map shows">Settings</button>
-            <button type="button" className="tm-btn tm-help-btn" onClick={() => setHelpOpen(true)} title="Help: a short tour of what the map can do" aria-label="Help">?</button>
+            <button type="button" className="tm-btn tm-help-btn" onClick={() => setHelpOpen((o) => !o)} title="Help: a short tour of what the map can do" aria-label="Help">?</button>
           </div>
         </form>
         {locNote && <div className="tm-panel tm-error">{locNote}</div>}

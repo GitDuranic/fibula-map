@@ -614,3 +614,18 @@
 .tm-help-list { margin: 2px 0 4px; padding-left: 16px; color: #c0c0c0; line-height: 1.35; }
 .tm-help-list li { margin: 2px 0; }
 .tm-help-buttons { justify-content: space-between; align-items: center; }
+/* Help stays open (user 2026-12-05): dragged by its title, × on the right; pictures in the text */
+.tm-settings.tm-help .tm-help-title { justify-content: space-between; cursor: move; user-select: none; }
+.tm-help-title .tm-window-name { flex: 1; text-align: center; padding-left: 14px; }
+.tm-help-icon { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; margin: 0 1px; }
+.tm-help-mouse { display: inline-block; vertical-align: middle; flex: none; }
+.tm-help-key {
+  display: inline-block; min-width: 13px; height: 14px; padding: 0 3px; margin: 0 1px; vertical-align: middle;
+  font: 10px/13px Verdana, sans-serif; color: #e0e0e0; text-align: center; white-space: nowrap; box-sizing: border-box;
+  background: #2e2e2e; border: 1px solid; border-color: #8a8a8a #1c1c1c #1c1c1c #8a8a8a; border-radius: 2px;
+}
+.tm-help-gbtn { display: inline-block; vertical-align: middle; cursor: default; }
+.tm-help-fake { display: inline-flex; vertical-align: middle; height: 16px; padding: 0 5px; cursor: default; pointer-events: none; }
+.tm-help-fake.tm-help-tab { position: static; box-shadow: none; line-height: 14px; }
+.tm-help-ring { display: inline-block; vertical-align: middle; width: 11px; height: 11px; border: 2px solid #e8c040; border-radius: 50%; box-sizing: border-box; }
+.tm-help-text { line-height: 1.6; }
