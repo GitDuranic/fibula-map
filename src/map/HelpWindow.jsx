@@ -81,10 +81,10 @@ const PAGES = [
     t: 'Search',
     p: [
       'Type in the [[ui:Search]] box and pick a line with [[click]] or [[key:↑]][[key:↓]] and [[key:Enter]]. You can find:',
-      ['Towns, places and depots: the map goes there; a town also opens its town window.',
-        'NPCs: the map goes to them and opens their window: what they buy and sell, where they travel, and [[btn:Conversation]].',
+      ['Towns, places and depots: the map goes there; a town also opens its town window, showing which loot sells there for its highest price.',
+        'NPCs: the map moves to them and opens their window: what they buy and sell, where they travel, and [[btn:Conversation]].',
         'Items: every NPC that buys or sells it, with the price.',
-        'Monsters: all their spawns are ringed on the map; click one for its window and loot.',
+        'Monsters: all their spawns are shown on the map; click one for its window and loot.',
         'Quests: opens the quest\'s guide.',
         'A position: type x, y, z, e.g. [[ui:32369, 32241, 7]].'],
     ],
