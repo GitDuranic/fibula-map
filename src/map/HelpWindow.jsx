@@ -94,10 +94,11 @@ const PAGES = [
     p: [
       '[[right]] Right-click the map and pick [[ui:Route from here]] or [[ui:Route to here]].',
       'Or press [[btn:Route]] and fill in [[ui:From]] and [[ui:To]]. NPC and quest windows have [[btn:Route here]] too.',
-      'You get the fastest and the cheapest way, with boats, carpets and teleports, and the walking time. [[btn:Add destination]] puts stops in between.',
-      'In the Route panel, set [[ui:Level]], the haste spell and [[ui:Boots of haste]] for the times.',
-      'Tick [[ui:Exani hur (levitate)]] or [[ui:3 parcels]] to climb, and [[ui:Open all locked doors]]. Or [[click]] click a locked door and press [[btn:Unlock]].',
-      '[[btn:Share]] copies a link to the route to send to someone.',
+      'You get the fastest and the cheapest way, with boats, carpets and teleports, and the walking time. [[btn:Add destination]] adds another stop.',
+      'In the Route panel, fill in your [[ui:Level]], [[ui:Boots of haste]] and haste spell ([[ui:No haste]], [[ui:Haste]] or [[ui:Strong haste]]) to get realistic travel times.',
+      'Tick [[ui:Exani hur (levitate)]] or [[ui:3 parcels]] to let routes go up walls (and down) using these.',
+      'Tick [[ui:Open all locked doors]] to let routes go through doors locked with keys. Doors can also be opened or locked one by one: [[click]] click a locked door and press [[btn:Unlock]] or [[btn:Lock]].',
+      'Click [[btn:Share]] to share your current route with a friend.',
     ],
   },
   {
