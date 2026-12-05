@@ -732,6 +732,37 @@ export class World {
     return { sells: sells.sort((a, b) => a.price - b.price), buys: buys.sort((a, b) => b.price - a.price) };
   }
 
+  // Best place to sell (Town window, user 2026-12-05): the loot that sells for the most in this town, i.e. no other
+  // town pays more (a tie counts for each town). Loot = an item some monster drops (monKinds loot) that an NPC buys;
+  // fluids are left out (no monster drops one). An NPC's town is townOf. [{ id, price, npcs }] best price first.
+  bestSellsIn(town) {
+    if (!this.bestSells) {
+      const loot = new Set();
+      for (const m of this.monKinds || []) for (const [id] of m.loot || []) loot.add(id);
+      const best = new Map(); // item id -> { price, towns: Map(town -> npcs) }
+      for (const n of this.npcs) {
+        const t = this.townOf(n.p);
+        for (const [id, price, fluid] of n.buys) {
+          if (fluid != null || !loot.has(id) || !(price > 0)) continue;
+          let b = best.get(id);
+          if (!b || price > b.price) best.set(id, (b = { price, towns: new Map() }));
+          if (price < b.price) continue;
+          if (!b.towns.has(t)) b.towns.set(t, []);
+          b.towns.get(t).push(n);
+        }
+      }
+      this.bestSells = new Map();
+      for (const [id, { price, towns }] of best) {
+        for (const [t, npcs] of towns) {
+          if (!this.bestSells.has(t)) this.bestSells.set(t, []);
+          this.bestSells.get(t).push({ id, price, npcs });
+        }
+      }
+      for (const rows of this.bestSells.values()) rows.sort((a, b) => b.price - a.price || this.itemName(a.id).localeCompare(this.itemName(b.id)));
+    }
+    return this.bestSells.get(town) || [];
+  }
+
   // The nearest real town to a position (for "Al Dee, Rookgaard").
   townOf(p) {
     let best = null;

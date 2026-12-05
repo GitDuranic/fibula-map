@@ -160,6 +160,7 @@ Agree each slice before building it, then build one at a time.
 17. **Players in houses** (asked for 2026-11-24): a Settings option that shows each house's renter in the house, from a friend's Project Fibula stats API (https://api.projectfibula.org/docs). 17a names, 17b characters (both built), 17c data from Supabase filled daily by Ryndean's server (built on branch `house-renters-db`). See "Slice 17" under the UI round below.
 21. **Heart's shop** (asked for 2026-11-29): a player's shop on the map, always shown, with reviews and stars. See "Slice 21" under "Decisions made while building".
 23. **Labels and markers** (asked for by a player through Ryndean, 2026-12-03, built): a Settings switch for what the map draws over the game world, with town names, NPC names, creatures popping out, shops, spawn amounts and spawn timers under it, for recordings of the map. See "Labels and markers" under slice 2c.
+24. **Best place to sell per town** (asked for 2026-12-05): a Town window with the loot that sells for the most in that town. 24a the window (built), 24b editors hide items that aren't loot. See "Slice 24" under "Decisions made while building".
 
 ## Slice 15 plan: 7.1 / 7.2 switch (agreed with the user 2026-11-23)
 - **Source:** `C:\git\tibia assets\tibia7.2` (`map72.otbm`, `map-spawn.xml`), already converted to `public/map-data-72` on 2026-11-22 (see slice 1, "Trying other map versions").
@@ -493,6 +494,20 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - Converter: items.json gets `BLOCK_PROJECTILE` as the server has it (items.otb, overridden by items.xml: closed doors), and **`pz.bin`** holds the protection zones (OTBM flag 0x01 + house tiles, 1 bit per tile like refresh.bin; `readProtection` in `tools/lib/refresh.js`, `World.protectionAt`). Our local map-data has neither until it's converted again; the api then answers undefined.
 - **Second patch (217acaa, Ryndean, applied 2026-12-02):** `api.openQuest(name)` opens a quest as a click in the quest list does (any case, with or without a leading "The": the wiki says "Annihilator Quest", the database "The Annihilator Quest"), `api.openNpc(name)` flies to an NPC and opens its window; both return false when the map has no such quest or NPC. For his overlay wiki's map buttons.
 - **Third patch (Ryndean, applied 2026-12-03):** `api.labels()` gives the Labels and markers settings as `{ labels, townNames, npcNames, popOut, shops, spawnAmounts, spawnTimes }` (`labels` is the switch over the rest); `api.setLabels(patch)` changes the ones given (e.g. `{ popOut: false }`), kept in the browser as when ticked in Settings, other keys ignored. For his overlay's settings menu, so a recording can be set up without opening the map's own Settings.
+
+### Slice 24: best place to sell per town (asked for 2026-12-05)
+- **Asked (user):** the item window shows where an item sells for what price; "it would also be nice per town to see what items can be sold at the highest price there".
+- **Choices (user 2026-12-05):**
+  - A **Town window** in the side panel. Clicking a town name on the map (zoomed out, where the names are drawn) or picking a town in search opens it. Before this, a town did nothing but move the map.
+  - An item is listed in a town when no other town pays more for it. **A tie counts for each town** that pays the top price.
+  - **Only loot.** It starts with items some monster on the map drops (the monsters' loot lists) that an NPC buys; the user, as editor, then removes what still shouldn't be there (24b).
+  - Slices: **24a** the window, **24b** a "Not loot" switch for editors on the item window, kept in Supabase for everyone (one DB step).
+- **24a (built 2026-12-05):**
+  - `World.bestSellsIn(town)` works this out once per map: an NPC's town is `townOf` (the nearest real town's temple, as in the item window). Fluids are left out: no monster drops one. Offers of 0 gp are left out.
+  - `TownWindow.jsx`: title = the town; under "Best place to sell", each item with its icon, name, the NPC(s) in that town who pay the price, and the price, highest first (ties by name). Clicking the icon or name opens the item window under it (the Town window stays). Clicking an NPC goes there and opens its window. Back returns to the town window.
+  - Opening the town window closes the NPC, monster, door, shop and item windows. Opening any of those closes it, as with the other windows.
+  - Numbers on 7.2: 124 loot items are bought somewhere. Thais 88, Edron 44, Ab'Dendriel 39, Venore 29, Kazordoon 26, Rookgaard 24, Darashia 17, Carlin 11. Many cheap items (club 1 gp, dagger 2 gp) show in several towns because those towns pay the same.
+  - Tested on 7.2 (test server 5182): Edron from search, the Edron name clicked at zoom 14.5, item name → item window under it, NPC → Willard's window, Back → Edron + item window again. No console errors.
 
 ### Slice 22: spellbook (asked for 2026-11-30, slices to agree)
 - **Asked (user):** "which spells I can buy where" is hard to see. Wanted: "Spells" opens a spellbook like the one in the game; click Knight, Paladin, Sorcerer or Druid to see that vocation's spells; each spell has an icon (the rune for rune spells, otherwise an item that shows the spell, e.g. boots of haste for haste, something for invisible); from a spell you see which NPCs in which towns teach it, the price, and the words to cast it; the book can be searched.

@@ -555,3 +555,12 @@
 .tm-spell-town { display: flex; flex-direction: column; margin-bottom: 4px; }
 .tm-spell-town-name { color: #a0a0a0; margin: 2px 0 1px; }
 .tm-spell-town .tm-travel { display: flex; justify-content: space-between; gap: 6px; }
+
+/* town window: best place to sell (user 2026-12-05) */
+.tm-town-item { cursor: pointer; }
+.tm-town-sell .tm-offer-name { display: flex; flex-direction: column; }
+.tm-town-sell .tm-offer-name > .tm-link { color: var(--tm-text); text-decoration: none; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.tm-town-sell .tm-offer-name > .tm-link:hover { color: #fff; text-decoration: underline; }
+.tm-town-npcs { overflow: hidden; text-overflow: ellipsis; color: #8a8a8a; }
+.tm-town-npcs .tm-link { text-decoration: none; }
+.tm-town-npcs .tm-link:hover { text-decoration: underline; }

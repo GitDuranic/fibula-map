@@ -12,6 +12,7 @@ import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
 import SpellBook from './SpellBook.jsx';
 import ItemWindow from './ItemWindow.jsx';
+import TownWindow from './TownWindow.jsx';
 import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
 import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
@@ -749,6 +750,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const [backCount, setBackCount] = useState(0);
   const itemRef = useRef(null);
   itemRef.current = item;
+  // The town window (best place to sell, user 2026-12-05): a town place { n, k: 'town', p }, or null.
+  const [town, setTown] = useState(null);
+  const townRef = useRef(null);
+  townRef.current = town;
+  // The town names drawn last frame, { t, x, y, w, h } in canvas pixels, so a click on one opens its window.
+  const drawnTowns = useRef([]);
   // Unlocked doors (see doorUnit), remembered in this browser (a convenience; it works without storage too).
   const [doors, setDoorsState] = useState(() => {
     try { const d = JSON.parse(window.localStorage.getItem('tm-doors') || '{}'); return { all: !!d.all, open: Array.isArray(d.open) ? d.open : [] }; }
@@ -1933,6 +1940,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // Town names (Labels and markers) over the zoomed-out map (gone once the sprites show), centred on the temple,
     // white in the client's outlined font at whole screen pixels per font pixel (two client pixels each, so they
     // stand out).
+    drawnTowns.current = [];
     if (v.zoom < SPRITES_FROM && showTownNamesRef.current) {
       const fs = 2 * k, drawn = [];
       ctx.imageSmoothingEnabled = false;
@@ -1945,6 +1953,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         // Skip a name that would overlap one already drawn (far out); it shows again when zoomed in.
         if (drawn.some((d) => lx < d.x + d.w && d.x < lx + w && ly < d.y + d.h && d.y < ly + h)) continue;
         drawn.push({ x: lx, y: ly, w, h });
+        drawnTowns.current.push({ t, x: lx, y: ly, w, h });
         ctx.save();
         ctx.translate(lx, ly);
         ctx.scale(fs, fs);
@@ -1958,6 +1967,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (more) frame.current = requestAnimationFrame(draw);
   }, []);
 
+  // The town name drawn at canvas point p (zoomed out, Labels and markers), or null.
+  const townAtPoint = (p) => drawnTowns.current.find((d) => p.x >= d.x && p.x < d.x + d.w && p.y >= d.y && p.y < d.y + d.h)?.t || null;
   // The shop drawn at canvas point p (its owner, the owner's tile or the shop's name), or null.
   const shopAtPoint = (p) => {
     const world = worldRef.current, c = canvasRef.current, v = view.current, s = anim.current.s, b = viewBox.current;
@@ -2268,7 +2279,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   // is marked and a new one added, so the browser's back key comes back here too.
   const pushBack = () => {
     const st = backStack.current;
-    st.push({ view: { ...view.current }, npc: selected.current, mon: selectedMon.current, door: selectedDoor.current, quest: selectedQuest.current, item: itemRef.current });
+    st.push({ view: { ...view.current }, npc: selected.current, mon: selectedMon.current, door: selectedDoor.current, quest: selectedQuest.current, item: itemRef.current, town: townRef.current });
     if (st.length > 50) st.shift();
     setBackCount(st.length);
     if (syncUrl) {
@@ -2290,6 +2301,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     selectedQuest.current = sn.quest || null; setQuestSel(sn.quest || null);
     if (sn.quest) setQuestsOpen(true);
     setItem(sn.item);
+    setTown(sn.town || null);
     viewChanged();
   };
   restoreBackRef.current = restoreBack;
@@ -2616,14 +2628,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (n && talkRef.current && n !== talkRef.current) openTalk(null); // another NPC: its conversation closes
     selected.current = n;
     setNpc(n);
-    if (n) { setItem(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
+    if (n) { setItem(null); setTown(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw, openTalk]);
   // Opens the monster window ({ kind | 'all', group }) or closes it (null).
   const selectMonster = useCallback((m) => {
     selectedMon.current = m;
     setMon(m);
-    if (m) { setItem(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedShop.current = null; setShop(null); }
+    if (m) { setItem(null); setTown(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw]);
   // Opens the quest window for a quest chest, or closes it (null).
@@ -2646,7 +2658,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   const selectDoor = useCallback((d) => {
     selectedDoor.current = d;
     setDoor(d);
-    if (d) { setItem(null); selected.current = null; setNpc(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
+    if (d) { setItem(null); setTown(null); selected.current = null; setNpc(null); selectedMon.current = null; setMon(null); selectedShop.current = null; setShop(null); }
     redraw();
   }, [redraw]);
   // Opens a shop's window (user 2026-11-29), or closes it (null).
@@ -2654,15 +2666,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (sh && talkRef.current) openTalk(null);
     selectedShop.current = sh;
     setShop(sh);
-    if (sh) { setItem(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); }
+    if (sh) { setItem(null); setTown(null); selected.current = null; setNpc(null); selectedDoor.current = null; setDoor(null); selectedMon.current = null; setMon(null); }
     redraw();
   }, [redraw, openTalk]);
+  // Opens a town's window (best place to sell, user 2026-12-05); the NPC, monster, door, shop and item windows close.
+  const openTown = (t) => {
+    selectNpc(null); selectMonster(null); selectDoor(null); selectShop(null); setItem(null);
+    setTown(t);
+  };
   // Switching the map version (15a): the other data folder loads in place, the view stays. The NPC, monster, item and
   // door windows close (they show the old map's things); the quest panel, the quest you're on and the Route panel
   // stay and are searched again on the new map. Remembered in the browser and the link (?map=, the hash stays).
   const switchMap = (id) => {
     if (id === mapId) return;
-    openTalk(null); selectNpc(null); selectMonster(null); selectDoor(null); selectShop(null); setItem(null);
+    openTalk(null); selectNpc(null); selectMonster(null); selectDoor(null); selectShop(null); setItem(null); setTown(null);
     monSearch.current = null; hoverLink.current = null; setResults([]);
     setMapId(id);
     try { window.localStorage.setItem('tm-map', id); } catch { /* storage blocked: fine */ }
@@ -2771,7 +2788,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       plateTipAt(e, seen);
       const l = floorChangeAtPoint(p);
       setHoverLink(l);
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || townAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
       return;
     }
     setHoverLink(null);
@@ -2862,7 +2879,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         }
         return;
       }
-      const p = toCanvas(e), sh = shopAtPoint(p);
+      const p = toCanvas(e), tw = townAtPoint(p);
+      if (tw) { openTown(tw); return; }
+      const sh = shopAtPoint(p);
       if (sh) { selectShop(sh); return; }
       const n = npcAtPoint(p), sm = !n && searchedAtPoint(p);
       const m = !n && !sm && monsterAtPoint(p);
@@ -3003,6 +3022,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       // A town or place: an overview with the roofs on, from its temple (the surface, unless it's underground).
       const [x, y, z] = r.place.p;
       jump({ x, y, z: z > 7 ? z : 7 }, { zoom: 16, cut: 0 });
+      if (r.place.k === 'town') openTown(r.place);
     }
   };
   const onSearchKey = (e) => {
@@ -3325,6 +3345,12 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
             shop={shop} cfg={dbCfg} editor={!!login.editor} onClose={() => selectShop(null)}
             onRoute={() => updateRoute({ to: { label: shop.name, pos: shop.p } })}
             onRating={(rt) => { shop.rating = rt; const sh = shopsRef.current.find((x) => x.id === shop.id); if (sh) sh.rating = rt; redraw(); }}
+          />
+        )}
+        {town && world && (
+          <TownWindow
+            world={world} town={town} onClose={() => setTown(null)} onItem={(id) => setItem({ id, fluid: null })}
+            onNpc={(n) => { jump({ x: n.p[0], y: n.p[1], z: n.p[2] }); selectNpc(n); }}
           />
         )}
         {item && world && (
