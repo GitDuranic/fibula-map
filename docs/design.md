@@ -1017,6 +1017,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
   - **Right-click** on the map: a client-style menu at the mouse with "Route from here", "Route to here", and "Clear route" when there is one. It uses the tile under the mouse on the floor you're on.
   - A **Route** button by the search opens the **route panel**, with From / To fields using the same search (towns, places, depots, NPCs, positions; no items), plus **Swap** and **Show** (fit the whole route).
   - **"Route here"** in the NPC window sets that NPC as the destination.
+  - **Route opens with a destination** (user 2026-12-05: people search a place like Hellgate, or move the map there, then open Route to plan from where they are): when From, stops and To are all empty, Route fills **To** with the last searched place (town, place, depot, location, house, NPC, position; not items, monsters or quests) if it is still on screen, else with the tile in the middle of the visible map (right of the quest panel; the seen tile, as with right-click) when zoomed in to 16 or more. Zoomed further out, or with anything already filled in, it just opens.
 - **On the map:**
   - The route is a yellow line with a dark edge on this floor, faint yellow dashes on other floors. Surface floors are shifted like the client draws them.
   - Dots: green start, red end; orange/blue where you go up/down (a big dot where you change floor, a small one where you arrive).

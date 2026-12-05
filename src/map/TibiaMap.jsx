@@ -3556,6 +3556,29 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   };
 
   // ---------- search ----------
+  // The Route button (user 2026-12-05: people search a place, or move the map to it, then open the route window to
+  // plan from where they are): an empty route gets a destination, the last searched place if it's still on screen,
+  // else the tile in the middle of the map you see (not zoomed far out: that middle is just somewhere).
+  const lastPlace = useRef(null); // { label, pos } of the last search pick with a place
+  const openRoute = () => {
+    const r = routeRef.current;
+    if (r.open || r.from || r.to || r.stops?.length) { setRoute((cur) => ({ ...cur, open: true })); return; }
+    const c = canvasRef.current, v = view.current, s = anim.current.s, left = coverPx();
+    const lp = lastPlace.current;
+    let to = null;
+    if (c && lp) {
+      const [x, y, z] = lp.pos, d = Math.min(v.z, 7) - Math.min(z, 7); // surface floors are drawn shifted
+      const px = (x - d + 0.5 - v.x) * s + c.width / 2, py = (y - d + 0.5 - v.y) * s + c.height / 2;
+      const sameFloor = z === v.z || (z <= 7 && v.z <= 7);
+      if (sameFloor && px >= left && px <= c.width && py >= 0 && py <= c.height) to = lp;
+    }
+    if (!to && c && v.zoom >= SPRITES_FROM) {
+      const t = seenTileAt({ x: (left + c.width) / 2, y: c.height / 2 });
+      to = { label: [t.x, t.y, t.z].join(', '), pos: [t.x, t.y, t.z] };
+    }
+    if (to) updateRoute({ to });
+    else setRoute((cur) => ({ ...cur, open: true }));
+  };
   const onQuery = (text) => {
     setQuery(text);
     if (!text.trim() && monSearch.current != null) { monSearch.current = null; redraw(); } // clearing the search ends it
@@ -3567,6 +3590,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (!r) return;
     setResults([]);
     setQuery(r.name);
+    // Remembered for the Route button: an empty Route panel gets it as its destination (user 2026-12-05).
+    const p = r.pos ? [r.pos.x, r.pos.y, r.pos.z] : r.npc?.p || r.place?.p;
+    lastPlace.current = p && r.kind !== 'Item' && r.kind !== 'Monster' && r.kind !== 'Quest' ? { label: r.name.slice(0, 60), pos: p } : null;
     monSearch.current = r.kind === 'Monster' ? r.mon : null;
     if (r.kind === 'Monster') { fitMonsters(r.mon); return; }
     if (r.kind === 'Quest') { goToQuest(r.quest); return; }
@@ -3875,7 +3901,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           )}
           {/* Route and Quests on their own row: with Back and Home they don't fit the panel's width */}
           <div className="tm-goto-tools">
-            <button type="button" className="tm-btn" onClick={() => setRoute((r) => ({ ...r, open: true }))} title="Plan a route (or right-click the map)">Route</button>
+            <button type="button" className="tm-btn" onClick={openRoute} title="Plan a route (or right-click the map). An empty route starts with the place you searched or are looking at as To">Route</button>
             <button type="button" className="tm-btn" onClick={() => setSettingsOpen(true)} title="Settings: the map version and what the map shows">Settings</button>
             <button type="button" className="tm-btn tm-help-btn" onClick={() => setHelpOpen((o) => !o)} title="Help: a short tour of what the map can do" aria-label="Help">?</button>
           </div>

@@ -93,6 +93,7 @@ const PAGES = [
     p: [
       '[[right]] Right-click the map and pick [[ui:Route from here]] or [[ui:Route to here]].',
       'Or press [[btn:Route]] and fill in [[ui:From]] and [[ui:To]]. NPC and quest windows have [[btn:Route here]] too.',
+      'An empty [[btn:Route]] starts with [[ui:To]] already filled in: the place you just searched, or the middle of the map you are looking at.',
       'You get the fastest and the cheapest way, with boats, carpets and teleports, and the walking time. [[btn:Add destination]] adds another stop.',
       'In the Route panel, fill in your [[ui:Level]], [[ui:Boots of haste]] and haste spell ([[ui:No haste]], [[ui:Haste]] or [[ui:Strong haste]]) to get realistic travel times.',
       'Tick [[ui:Exani hur (levitate)]] or [[ui:3 parcels]] to let routes go up walls (and down) using these.',
