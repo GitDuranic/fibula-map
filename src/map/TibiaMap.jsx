@@ -15,6 +15,7 @@ import CinemaPanel from './CinemaPanel.jsx';
 import { buildTimeline, sampleCamera, loadCinema, saveCinema, frameAspect, frameBox, frameShift, gameCut, gameCutTiles, GAME_H } from './engine/cinema.js';
 import ItemWindow from './ItemWindow.jsx';
 import TownWindow from './TownWindow.jsx';
+import HelpWindow from './HelpWindow.jsx';
 import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
 import { routeLink, readRouteLink, clearRouteLink } from './engine/routelink.js';
@@ -923,6 +924,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
   };
   const [menu, setMenu] = useState(null); // the right-click menu: { x, y (CSS px in the map), tile: [x,y,z], adding }
+  const [helpOpen, setHelpOpen] = useState(false); // the help tour popup (user 2026-12-05), the ? next to Settings
   const [settingsOpen, setSettingsOpen] = useState(false); // the Settings popup (user 2026-11-24): the map version
   // Refresh tiles shown or not (Settings, user 2026-11-24), kept in the browser; draw() reads the ref.
   const [showRefresh, setShowRefreshState] = useState(() => { try { return localStorage.getItem('tm-show-refresh') === '1'; } catch { return false; } });
@@ -3874,7 +3876,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           {/* Route and Quests on their own row: with Back and Home they don't fit the panel's width */}
           <div className="tm-goto-tools">
             <button type="button" className="tm-btn" onClick={() => setRoute((r) => ({ ...r, open: true }))} title="Plan a route (or right-click the map)">Route</button>
-            <button type="button" className="tm-btn" onClick={() => setSettingsOpen(true)} title="Settings: the map version">Settings</button>
+            <button type="button" className="tm-btn" onClick={() => setSettingsOpen(true)} title="Settings: the map version and what the map shows">Settings</button>
+            <button type="button" className="tm-btn tm-help-btn" onClick={() => setHelpOpen(true)} title="Help: a short tour of what the map can do" aria-label="Help">?</button>
           </div>
         </form>
         {locNote && <div className="tm-panel tm-error">{locNote}</div>}
@@ -3930,6 +3933,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       </div>
       {/* Settings (user 2026-11-24): a popup over the map; the map version moved here from under the minimap
           (players hardly switch). A click outside or × closes it. */}
+      {helpOpen && <HelpWindow style={{ zoom: uiScale / dpr }} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && (
         <>
           <div className="tm-menu-catcher" onPointerDown={() => setSettingsOpen(false)} />

@@ -603,3 +603,14 @@
   position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 3px 10px;
   font: 12px Verdana, sans-serif; color: #e0e0e0; background: rgba(0, 0, 0, .7); border: 1px solid #555;
 }
+/* help tour (user 2026-12-05): the ? next to Route and Settings, a Settings-style popup with a page per topic */
+.tm-goto-tools .tm-btn.tm-help-btn { flex: none; width: 22px; padding: 0; justify-content: center; font-weight: bold; }
+.tm-help { width: 330px; }
+.tm-help-topics { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+.tm-help-topics .tm-btn { height: 18px; padding: 0 6px; }
+.tm-help-topics .tm-btn.tm-btn-on { padding: 1px 5px 0 7px; }
+.tm-help .tm-section { min-height: 190px; }
+.tm-help-text { margin: 4px 0; color: #c0c0c0; line-height: 1.35; }
+.tm-help-list { margin: 2px 0 4px; padding-left: 16px; color: #c0c0c0; line-height: 1.35; }
+.tm-help-list li { margin: 2px 0; }
+.tm-help-buttons { justify-content: space-between; align-items: center; }

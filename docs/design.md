@@ -163,6 +163,7 @@ Agree each slice before building it, then build one at a time.
 24. **Best place to sell per town** (asked for 2026-12-05): a Town window with the loot that sells for the most in that town. 24a the window, 24b editors hide items that aren't loot (both built; 24b needs database step 36). See "Slice 24" under "Decisions made while building".
 25. **Share a route** (asked for by players, 2026-12-05): a Share button in the Route panel that copies a link to the route. See "Slice 25" under "Decisions made while building".
 26. **Cinematic mode** (asked for by Ryndean, 2026-12-04, experimental, built): camera moves over the map for film makers to record with OBS: pans, frog leaps onto a place where the film cuts to game footage, through floors into caves. See "Slice 26" under "Decisions made while building".
+27. **Help** (asked for 2026-12-05, built): a small ? button that runs you through what the map can do. See "Slice 27" under "Decisions made while building".
 
 ## Slice 15 plan: 7.1 / 7.2 switch (agreed with the user 2026-11-23)
 - **Source:** `C:\git\tibia assets\tibia7.2` (`map72.otbm`, `map-spawn.xml`), already converted to `public/map-data-72` on 2026-11-22 (see slice 1, "Trying other map versions").
@@ -490,6 +491,14 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
   - Clicking it opens a quest window: name, version, what's in this chest (items open their item window), and the quest's whole reward as the wiki gives it.
 
 ## Decisions made while building
+
+### Slice 27: help (asked for 2026-12-05)
+- User: "a small questionmark button that is like a help, it will run you through functions and how to use them quickly. what the settings do. what you can search for, quests, spells, spawns, finding where to sell loot by item or town".
+- **A ? button** at the end of the Route / Settings row, a narrow square (22px). It opens **Help**, a popup over the map like Settings (`HelpWindow.jsx`, `tm-help`, 330px): a click outside, Escape or Ok closes it.
+- **A short tour, one page per topic:** Moving around, Search, Routes, Quests, Spells, Selling loot, Right-click and exiva, Settings. The topics are buttons on top to jump to one; Previous / Next (and the arrow keys) step through, "1 / 8" between them, Next becomes Ok on the last page. The page you were on is kept until the page reloads, not in the browser.
+- The text is fixed in the component (`PAGES`): when a feature changes, change its help page too. Only what players see; nothing about the editor tools.
+- Spells aren't in the map's search; the help says the spellbook is opened with the Spells tab.
+- Tested on 7.2 (port 5182): the ? opens Help, the topic buttons and Next / Previous switch pages, the Settings page shows its list.
 
 ### Slice 26: cinematic mode (asked for by Ryndean 2026-12-04, experimental)
 - **Asked (Ryndean):** "a cinematic mode, primarily aimed for film makers. For example the possibility to pan from one place to another and frog leap onto a location where the film maker would switch into a game video recording." Recorded with "OBS on the browser window to start with"; "the movies usually consist of the game window, equipment and such excluded"; "floors, possibility to dive into caves and anywhere". Builds on Labels and markers (slice 23), which decide what's drawn over the world in a film too.
