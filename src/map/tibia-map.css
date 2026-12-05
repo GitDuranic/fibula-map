@@ -573,3 +573,33 @@
 .tm-town-mark:hover { color: #fff; }
 .tm-town-hidden .tm-town-sell { opacity: 0.55; }
 .tm-route-link { width: 100%; box-sizing: border-box; margin-top: 4px; } /* the link to copy by hand (slice 25) */
+
+/* Cinematic mode (Ryndean 2026-12-04, for film makers): its panel in the left panel, the shot list scrolling. */
+.tm-left .tm-cinema { flex: 1; min-height: 0; }
+.tm-cinema .tm-window-body { display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.tm-cinema .tm-window-body > * { flex: none; }
+.tm-cinema .tm-window-body > .tm-cine-shots { flex: 1; min-height: 40px; gap: 4px; }
+.tm-cinema .tm-muted { margin-top: 0; }
+.tm-cine-row { display: flex; align-items: center; gap: 4px; }
+.tm-cine-row > .tm-btn { flex: 1 1 auto; min-width: 0; }
+.tm-cine-shot {
+  display: flex; flex-direction: column; gap: 3px; flex: none; padding: 3px; background: rgba(0, 0, 0, .25);
+  border: 1px solid; border-color: var(--tm-dark) var(--tm-light) var(--tm-light) var(--tm-dark);
+}
+.tm-cine-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #e0e0e0; }
+.tm-cine-row > .tm-btn.tm-cine-small { flex: none; min-width: 18px; padding: 0 3px; }
+.tm-cine-row > .tm-btn.tm-cine-small:active:not(:disabled) { padding: 1px 2px 0 4px; }
+.tm-cine-row > .tm-btn.tm-cine-blur.tm-btn-on { cursor: pointer; padding: 1px 2px 0 4px; }
+.tm-cine-move { flex: none; width: 54px; }
+.tm-cine-hold { margin-left: auto; }
+.tm-cine-secs { flex: none; width: 44px; }
+.tm-cine-play { height: 24px; font-weight: bold; }
+/* The stage while a film plays: the map alone over the whole window (or the screen), the frame centred on black, no
+   cursor; only the loading note shows over it, until it plays. */
+.tm-map.tm-stage { position: fixed; inset: 0; z-index: 10000; margin: 0; border: 0; background: #000; }
+.tm-map.tm-stage > :not(.tm-canvas):not(.tm-cine-loading) { display: none !important; }
+.tm-map.tm-stage .tm-canvas { cursor: none; }
+.tm-cine-loading {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 3px 10px;
+  font: 12px Verdana, sans-serif; color: #e0e0e0; background: rgba(0, 0, 0, .7); border: 1px solid #555;
+}

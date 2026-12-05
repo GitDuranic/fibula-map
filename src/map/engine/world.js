@@ -32,8 +32,9 @@ const loadJson = async (src) => {
 // Big sprites (up to 2x2 tiles) and elevation reach up-left out of their tile, so a chunk also draws
 // this many tiles of its right and bottom neighbours.
 const OVERHANG = 2;
-// Chunk canvases kept in memory, in pixels (~4 bytes each).
-const CACHE_PIXELS = 48 * 1024 * 1024;
+// Chunk canvases kept in memory, in pixels (~4 bytes each). Exported for the cinematic mode, which draws a film's
+// chunks before it plays, as many as fit.
+export const CACHE_PIXELS = 48 * 1024 * 1024;
 
 // The floors drawn for a view, bottom first. "above": the surface floors seen from above, like the
 // client outdoors (floors 7 up to 0); "floor": only this floor.
@@ -411,17 +412,7 @@ export class World {
     const hit = this.canvases.get(key);
     if (hit) { this.canvases.delete(key); this.canvases.set(key, hit); return hit.canvas; } // most recent last
     // Make sure every chunk this one needs is loaded.
-    let ready = true, any = false;
-    for (const zz of floors) {
-      const d = z - zz;
-      const ax = Math.floor((x0 + d) / C), bx = Math.floor((x0 + d + C + OVERHANG - 1) / C);
-      const ay = Math.floor((y0 + d) / C), by = Math.floor((y0 + d + C + OVERHANG - 1) / C);
-      for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
-        if (!this.exists.has(`${zz}:${x}:${y}`)) continue;
-        any = true;
-        if (!this.chunkReady(zz, x, y)) ready = false;
-      }
-    }
+    const { any, ready } = this.chunkInputs(z, cx, cy, mode, cut);
     if (!any || !ready) return null;
     // budget: { n: at most this many new chunks, until: and none started after this time (performance.now()) }
     if (budget.n-- <= 0 || (budget.until && performance.now() > budget.until)) { budget.over = true; return null; } // over: more next frame
@@ -456,6 +447,24 @@ export class World {
       this.canvases.delete(k2); this.cachedPixels -= v.pixels;
     }
     return canvas;
+  }
+
+  // The map data chunkCanvas needs for chunk (cx, cy): { any: there is some, ready: all of it is loaded }. Starts
+  // loading what isn't.
+  chunkInputs(z, cx, cy, mode, cut = 0) {
+    const C = this.CHUNK, x0 = cx * C, y0 = cy * C;
+    let ready = true, any = false;
+    for (const zz of floorsFor(z, mode).filter((f) => f >= cut)) {
+      const d = z - zz;
+      const ax = Math.floor((x0 + d) / C), bx = Math.floor((x0 + d + C + OVERHANG - 1) / C);
+      const ay = Math.floor((y0 + d) / C), by = Math.floor((y0 + d + C + OVERHANG - 1) / C);
+      for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
+        if (!this.exists.has(`${zz}:${x}:${y}`)) continue;
+        any = true;
+        if (!this.chunkReady(zz, x, y)) ready = false;
+      }
+    }
+    return { any, ready };
   }
 
   // An item drawn once as a 32x32 canvas, kept (key icons on doors).
@@ -868,6 +877,11 @@ export class World {
       () => { this.overviews.set(k, 'missing'); },
     );
     return null;
+  }
+
+  // Is that overview image still loading? (The cinematic mode waits for a film's images before it plays.)
+  overviewLoading(set, level, bx, by) {
+    return this.overviews.get(`${set}:${level}:${bx}:${by}`) === 'loading';
   }
 
   // A minimap image (floor z only, in the client's automap colours, 1 px per tile, map.minimap.size square),

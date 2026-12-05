@@ -3,7 +3,7 @@
 // height (CSS height of the map), syncUrl (keep the view in the URL hash and the version in ?map=).
 // For a page that draws its own layer over the map (Ryndean's overlay): onView and api, see MapView below.
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { World, floorsFor } from './engine/world.js';
+import { World, floorsFor, CACHE_PIXELS } from './engine/world.js';
 import NpcWindow from './NpcWindow.jsx';
 import NpcTalk from './NpcTalk.jsx';
 import DoorWindow from './DoorWindow.jsx';
@@ -11,6 +11,8 @@ import MonsterWindow from './MonsterWindow.jsx';
 import QuestWindow from './QuestWindow.jsx';
 import QuestList from './QuestList.jsx';
 import SpellBook from './SpellBook.jsx';
+import CinemaPanel from './CinemaPanel.jsx';
+import { buildTimeline, sampleCamera, loadCinema, saveCinema, frameAspect, frameBox, frameShift, gameCut, gameCutTiles, GAME_H } from './engine/cinema.js';
 import ItemWindow from './ItemWindow.jsx';
 import TownWindow from './TownWindow.jsx';
 import ShopWindow from './ShopWindow.jsx';
@@ -191,6 +193,93 @@ function flyPath(x0, y0, w0, x1, y1, w1) {
     path.S = S;
   }
   return path;
+}
+
+// ---------- cinematic mode (engine/cinema.js) ----------
+// A shot's scale on a canvas H pixels tall: screen pixels per tile.
+const cineScale = (th, H) => Math.max(ZOOMS[0], Math.min(ZOOMS[ZOOMS.length - 1], H / th));
+// The layer cut drawn: the shot's, but the roofs back while moving zoomed out (as the fly-to does).
+const cineCut = (cam, s) => (cam.moving && s < MAIN_FROM ? 0 : cam.cut);
+// The leap: the fly-to's frog jump, sized by the frame's height (flyPath takes widths).
+function cineFly(aspect) {
+  return (x0, y0, h0, x1, y1, h1) => {
+    const p = flyPath(x0, y0, h0 * aspect, x1, y1, h1 * aspect);
+    const f = (t) => { const [x, y, w, u] = p(t); return [x, y, w / aspect, u]; };
+    f.S = p.S;
+    return f;
+  };
+}
+// The view the camera gives at time t on a W x H canvas: { cam, s, zoom, z, cut, x, y (floor z's frame), hw, hh
+// (half the width and height in tiles) }.
+function cineView(tl, t, W, H) {
+  const cam = sampleCamera(tl, t), s = cineScale(cam.th, H), sh = frameShift(cam.z);
+  return { cam, s, zoom: nearestZoom(s), z: cam.z, cut: cineCut(cam, s), x: cam.x + sh, y: cam.y + sh, hw: W / s / 2, hh: H / s / 2 };
+}
+// The sprite chunks that view draws, as [z, cx, cy, ts, cut] (none zoomed out, where only overview images show).
+function cineChunks(world, cv) {
+  if (cv.zoom < SPRITES_FROM) return [];
+  const C = world.CHUNK, ts = cv.zoom > 16 ? 32 : 16, m = 1 / cv.s, out = [];
+  for (let cy = Math.floor((cv.y - cv.hh - m) / C); cy <= Math.floor((cv.y + cv.hh + m) / C); cy++)
+    for (let cx = Math.floor((cv.x - cv.hw - m) / C); cx <= Math.floor((cv.x + cv.hw + m) / C); cx++) out.push([cv.z, cx, cy, ts, cv.cut]);
+  return out;
+}
+// The overview images that view draws, as [set, level, bx, by] (as draw() picks them).
+function cineOverviews(world, cv) {
+  const ov = world.map.overview, level = ov.levels.find((l) => l >= cv.zoom) ?? ov.levels[ov.levels.length - 1];
+  const set = cv.z <= 7 ? 'surface' : String(cv.z), shift = cv.z <= 7 ? 7 - cv.z : 0, B = ov.px / level, out = [];
+  for (let by = Math.floor((cv.y - cv.hh - shift) / B); by <= Math.floor((cv.y + cv.hh - shift) / B); by++)
+    for (let bx = Math.floor((cv.x - cv.hw - shift) / B); bx <= Math.floor((cv.x + cv.hw - shift) / B); bx++) out.push([set, level, bx, by]);
+  return out;
+}
+// The frame on the map while the cinematic panel is open: the largest box of the frame's shape in the part of the
+// map you can see (right of the left panel), with a margin, in canvas pixels.
+function guideRect(W, H, cover, aspect) {
+  const m = Math.round(Math.min(W - cover, H) * 0.04), b = frameBox(W - cover - 2 * m, H - 2 * m, aspect);
+  return { x: cover + m + b.x, y: m + b.y, w: b.w, h: b.h };
+}
+// How far ahead the playing film builds sprite chunks (seconds), and the step it looks at.
+const CINE_AHEAD = 2.5, CINE_STEP = 0.1;
+// Default seconds a floor change dissolves when the timeline doesn't say (roofs and sprites coming and going).
+const CINE_FADE = 0.4;
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+// A shot's Blur at its strongest: the blur's radius (standard deviation) as a part of the frame's height.
+const CINE_BLUR = 0.006;
+// A floor a film's move passes is left out when less of the frame than this is mapped (see cineCover): a few
+// patches of dark cave on black still read as a black frame.
+const CINE_MIN_COVER = 0.08;
+// How much of floor z is mapped in a frame th tiles tall, `aspect` wide, centred on (x, y) in floor 7's frame: 0..1,
+// from the minimap images (1 px a tile, clear where nothing is), on a grid of at most 48 x 48 points; null while one
+// of those images is still loading. Without minimap images (older map data), or when they can't be read: 1.
+const miniAlpha = new WeakMap(); // minimap image -> its alpha channel
+function cineCover(world, z, x, y, th, aspect) {
+  if (!world.miniExists?.size) return 1;
+  const S = world.map.minimap?.size || 256, sh = frameShift(z), w = th * aspect;
+  const x0 = x + sh - w / 2, y0 = y + sh - th / 2, nx = Math.min(48, Math.ceil(w)), ny = Math.min(48, Math.ceil(th));
+  let hit = 0;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const tx = Math.floor(x0 + ((i + 0.5) * w) / nx), ty = Math.floor(y0 + ((j + 0.5) * th) / ny);
+      const mx = Math.floor(tx / S), my = Math.floor(ty / S);
+      if (!world.miniExists.has(`${z}:${mx}:${my}`)) continue; // no image: nothing mapped there
+      const img = world.minimap(z, mx, my);
+      if (!img) return null;
+      let a = miniAlpha.get(img);
+      if (!a) {
+        try {
+          const c = document.createElement('canvas');
+          c.width = c.height = S;
+          const cx = c.getContext('2d', { willReadFrequently: true });
+          cx.drawImage(img, 0, 0);
+          const d = cx.getImageData(0, 0, S, S).data;
+          a = new Uint8Array(S * S);
+          for (let k = 0; k < a.length; k++) a[k] = d[k * 4 + 3];
+        } catch { return 1; } // (an image from another site without CORS can't be read)
+        miniAlpha.set(img, a);
+      }
+      if (a[(ty - my * S) * S + (tx - mx * S)]) hit++;
+    }
+  }
+  return hit / (nx * ny);
 }
 
 // Where NPC n is drawn on the canvas: its outfit picture (x, y, w, h, scale) and its tile's centre.
@@ -893,13 +982,34 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     try { localStorage.setItem('tm-spells-open', n ? '1' : '0'); } catch { /* private mode */ }
     setSpellsOpenState(n);
   };
+  // Cinematic mode (Ryndean 2026-12-04, for film makers; engine/cinema.js): its panel in the same left panel (closed
+  // on load), the shot list kept in the browser, and the stage while a film plays (cine, see playCinema). Turned on
+  // in Settings (Ryndean 2026-12-05: "put the entire mode under settings"), off by default and kept in the browser;
+  // while it's on, a Cinema tab next to Quests and Spells folds its panel out again.
+  const [cinemaOpen, setCinemaOpen] = useState(false);
+  const [cinemaOn, setCinemaOnState] = useState(() => { try { return localStorage.getItem('tm-cinema-on') === '1'; } catch { return false; } });
+  const [cinema, setCinemaState] = useState(loadCinema);
+  const setCinema = (c) => setCinemaState((o) => { const n = typeof c === 'function' ? c(o) : c; saveCinema(n); return n; });
+  const [staged, setStaged] = useState(false); // the stage is up (the map alone, full window or screen)
+  const [cineBusy, setCineBusy] = useState(null); // what it's loading before it plays, or null
+  const cine = useRef(null);
+  // draw() reads the frame's shape and the shots from here while the panel is open (null otherwise).
+  const cineGuide = useRef(null);
+  cineGuide.current = cinemaOpen && !staged ? { aspect: frameAspect(cinema.frame), shots: cinema.shots } : null;
   const setQuestsOpen = (fn) => setQuestsOpenState((o) => {
     const n = typeof fn === 'function' ? fn(o) : fn;
     try { localStorage.setItem('tm-quests-open', n ? '1' : '0'); } catch { /* private mode */ }
-    if (n) setSpellsOpen(false);
+    if (n) { setSpellsOpen(false); setCinemaOpen(false); }
     return n;
   });
-  const openSpells = () => { setQuestsOpen(false); setSpellsOpen(true); };
+  const openSpells = () => { setQuestsOpen(false); setCinemaOpen(false); setSpellsOpen(true); };
+  const openCinema = () => { setQuestsOpen(false); setSpellsOpen(false); setCinemaOpen(true); };
+  // Turned on, its panel opens; off, it closes.
+  const setCinemaOn = (on) => {
+    try { localStorage.setItem('tm-cinema-on', on ? '1' : '0'); } catch { /* private mode */ }
+    setCinemaOnState(on);
+    if (on) openCinema(); else setCinemaOpen(false);
+  };
   const [done, setDoneState] = useState(questsDone); // quests ticked Done (user 2026-11-24), kept in the browser
   const toggleDone = (q) => setDoneState((s) => { const n = new Set(s), k = questDoneKey(q); if (n.has(k)) n.delete(k); else n.add(k); saveQuestsDone(n); return n; });
   // Character profiles (user 2026-11-28): each keeps its own done quests, step progress and bring list.
@@ -1239,6 +1349,45 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const W = canvas.width, H = canvas.height, v = view.current, a = anim.current;
     let more = false;
 
+    // Cinematic mode playing (see playCinema): the camera from the film's timeline (held on its start while the way
+    // loads). clean: the map only, none of the map's own markers and lines (routes, keys, exiva, hover, ...).
+    const cp = cine.current, clean = !!cp;
+    let cv = null;
+    if (cp) {
+      const t = cp.t0 == null ? 0 : (performance.now() - cp.t0) / 1000;
+      cv = cineView(cp.tl, t, W, H);
+      a.s = cv.s; a.anchor = null;
+      v.zoom = cv.zoom; v.z = cv.z; v.cut = cv.cut; v.x = cv.x; v.y = cv.y;
+      if (cp.t0 != null && !cv.cam.done) more = true;
+      if (cp.t0 != null) {
+        // Build ahead: the chunks of the next seconds kept fresh in the cache (latest first, so the soonest are the
+        // most recent and the ones already shown go first), and the soonest missing one built (one a frame; draw
+        // itself builds none while it plays, so a frame never waits on more than one). Built before it's in
+        // the frame: no fade-in.
+        const seen = new Set(), now0 = cineChunks(world, cv).map((c) => c.join());
+        let next = null;
+        // (The chunks drawn before it played that are needed again later: older still, but kept before what's shown.)
+        for (const e of cp.plan) if (e.pre && e.last > t + CINE_AHEAD) world.chunkCanvas(e.c[0], e.c[1], e.c[2], 'above', e.c[3], { n: 0 }, e.c[4]);
+        for (let i = Math.round(CINE_AHEAD / CINE_STEP); i >= 0; i--) {
+          for (const c of cineChunks(world, i ? cineView(cp.tl, t + i * CINE_STEP, W, H) : cv)) {
+            const key = c.join();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (world.chunkCanvas(c[0], c[1], c[2], 'above', c[3], { n: 0 }, c[4])) continue;
+            const inp = world.chunkInputs(c[0], c[1], c[2], 'above', c[4]); // (none there, or still loading: not this one)
+            if (inp.any && inp.ready) next = c;
+          }
+        }
+        if (next) {
+          const c = world.chunkCanvas(next[0], next[1], next[2], 'above', next[3], { n: 1 }, next[4]);
+          if (c && !now0.includes(next.join())) chunkShown.set(c, 0);
+          more = true;
+        }
+        // The overview images a second ahead, so they're decoded when they come into the frame.
+        for (const dt of [1, 0.5]) for (const o of cineOverviews(world, cineView(cp.tl, t + dt, W, H))) world.overview(...o);
+      }
+    }
+
     // Fly-to (search results, quests, travel): the frog jump (flyPath). While flying, zoom is the step nearest the
     // shown scale, so every layer draws what fits the scale shown (not the target's full detail across the map).
     const fl = flight.current;
@@ -1273,7 +1422,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
 
     // Zoom animation: ease the shown scale towards the target, keeping the anchor point still.
-    if (!fl && a.s !== v.zoom) {
+    if (!fl && !cp && a.s !== v.zoom) {
       const now = performance.now(), dt = a.last ? Math.min(34, now - a.last) : 16;
       const next = a.s * Math.pow(v.zoom / a.s, 1 - Math.exp(-dt / ZOOM_TAU));
       a.s = Math.abs(Math.log(next / v.zoom)) < 0.008 ? v.zoom : next;
@@ -1295,6 +1444,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       const mv = { x: v.x, y: v.y, z: v.z, s: s / d, ox: ox / d, oy: oy / d, w: W / d, h: H / d };
       const key = `${mv.x},${mv.y},${mv.z},${mv.s},${mv.ox},${mv.oy},${mv.w},${mv.h}`;
       if (key !== lastView.current) { lastView.current = key; onViewRef.current(mv); }
+    }
+
+    // A film changing floor, layers or between the overview and the sprites while it moves ("dive into caves and
+    // anywhere"): the frame before is kept (the canvas still holds it) and dissolves into the new one, moving along
+    // with the camera (drawn last, below). A cut between shots stays a cut.
+    if (cp) {
+      const look = `${v.z}:${v.cut}:${v.zoom >= SPRITES_FROM}`;
+      if (cp.look && look !== cp.look && (cv.cam.moving || cp.moving) && cp.last) {
+        const sn = cp.snap || (cp.snap = document.createElement('canvas'));
+        if (sn.width !== W || sn.height !== H) { sn.width = W; sn.height = H; }
+        sn.getContext('2d').drawImage(canvas, 0, 0);
+        cp.fade = { ...cp.last, t0: performance.now(), ms: (cv.cam.fade || CINE_FADE) * 1000 };
+      }
+      cp.look = look; cp.moving = cv.cam.moving; cp.last = { ox, oy, s, z: v.z };
     }
 
     ctx.fillStyle = '#000';
@@ -1329,7 +1492,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       const C = world.CHUNK, ts = v.zoom > 16 ? 32 : 16;
       // Flying: only chunks already drawn once. Else new ones for up to ~8 ms a frame (user 2026-11-25: six at once
       // froze the map for up to 1/4 s right after landing).
-      const now = performance.now(), budget = { n: flying ? 0 : 6, until: now + 8 };
+      const now = performance.now(), budget = { n: flying || cp ? 0 : 6, until: now + 8 }; // (a film builds ahead, above)
       // Sharp at whole pixels per game pixel; smoothed in between (48: 1.5 px would be uneven, half 1 px, half 2 px).
       ctx.imageSmoothingEnabled = s < ts || s % ts !== 0;
       // Chunks drawn last can overhang into earlier ones only up-left, so draw top-left to bottom-right.
@@ -1349,9 +1512,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       // See-through along the route (5c): the floors above and below where the route goes show through.
       const g = { ox, oy, s, W, H, left, top, right, bottom, C, ts };
-      if (shownPath() && ROUTE_OTHER_FLOORS) seeThrough(ctx, world, v, shownPath(), g, budget, offRef);
+      if (!clean && shownPath() && ROUTE_OTHER_FLOORS) seeThrough(ctx, world, v, shownPath(), g, budget, offRef);
       // Hover preview (5d): where the hole, stairs or ladder under the mouse leads, also with a route (user), on top.
-      const hl = hoverLink.current, hoverTele = hl && world.isTeleport(hl);
+      const hl = clean ? null : hoverLink.current, hoverTele = hl && world.isTeleport(hl);
       if (hl && !hoverTele && hl[2] === v.z && !(hl[5] < v.z && v.z <= 7 && hl[5] >= v.cut)) {
         seePreview(ctx, world, v, hl, g, budget, offRef); // (a floor above that is already drawn: nothing to add)
       }
@@ -1372,7 +1535,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       }
       // Hidden mud holes (user 2026-11-28: "show a pick icon on those tiles and if you click it you go down a layer"):
       // the tile looks like any muddy floor, so a pick on it. Hover and click work as for other floor changes.
-      // The picks, plates and levers only with Quest hints on (Labels and markers); the hole works without them.
+      // The picks, plates and levers only with Quest hints on (Labels and markers; in a film too, as the names); the
+      // hole works without them.
       const pickIcon = world.links?.climbIcons?.pick, hints = showQuestHintsRef.current;
       if (hints && pickIcon && world.links.picks?.length) {
         const size = Math.max(14, Math.round(s * 0.8));
@@ -1422,7 +1586,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // Refresh tiles (Settings, user 2026-11-24): a see-through tint on this floor's refresh tiles, over the map and
     // under monsters, NPCs, markers and routes. One cached 32x32 px canvas per chunk, scaled up, so it's cheap at
     // every zoom.
-    if (showRefreshRef.current && world.refresh) {
+    if (!clean && showRefreshRef.current && world.refresh) {
       const C = world.CHUNK;
       ctx.imageSmoothingEnabled = false;
       for (let cy = Math.floor(top / C); cy <= Math.floor(bottom / C); cy++) {
@@ -1438,7 +1602,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // differences, so the zones are squares: under 5 next to you, up to 100 "to the", up to 249 "far to the", then
     // "very far to the". The direction is one of 8 slices whose edges lie at 22.5 degrees (tangents 0.4142, 2.4142).
     // Drawn around the tile's middle, on every floor (the spell ignores the floor beyond "above/below").
-    const exs = exiva.current, answered = exs.filter((r) => r.ans);
+    const exs = clean ? [] : exiva.current, answered = exs.filter((r) => r.ans);
     if (answered.length) {
       // Where the person can be after the answered casts: the rest of the map darkened.
       const mk = exivaMask.current || (exivaMask.current = exivaOverlap(world.bounds, answered));
@@ -1502,7 +1666,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
 
     // Editors (14b): the tiles marked walkable get a green frame, so they can be seen and taken back.
-    if (editorRef.current && walkFixesRef.current.size) {
+    if (!clean && editorRef.current && walkFixesRef.current.size) {
       ctx.strokeStyle = 'rgba(60,255,60,0.9)'; ctx.lineWidth = Math.max(1, Math.round(window.devicePixelRatio || 1));
       for (const k of walkFixesRef.current) {
         const [x, y, z] = k.split(',').map(Number);
@@ -1573,7 +1737,9 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       const km = Math.max(1, Math.round(window.devicePixelRatio || 1)), fsm = Math.max(km, Math.round(s / 32));
       // "Creatures pop out" off: each on its own tile, real size (kr 0 for npcRect), the ones below not faded.
       const popOut = creaturesPopOutRef.current, kr = popOut ? km : 0, belowAlpha = popOut ? NPC_ELSEWHERE_ALPHA : 1;
-      const ms = visibleMonsters(world, v, left, top, right, bottom, popOut).filter((m) => m.kind !== monSearch.current), msel = selectedMon.current;
+      // (A film: no searched kind, no selected spawn.)
+      const mSearch = clean ? null : monSearch.current;
+      const ms = visibleMonsters(world, v, left, top, right, bottom, popOut).filter((m) => m.kind !== mSearch), msel = clean ? null : selectedMon.current;
       for (const m of ms) {
         const kd2 = world.monKinds[m.kind];
         if (!kd2.img) continue;
@@ -1614,7 +1780,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         }
       }
       // The searched kind (6d): bigger, with a gold ring, on every floor (other floors fainter).
-      const found = searchedMonsters(world, v, monSearch.current, left, top, right, bottom);
+      const found = searchedMonsters(world, v, mSearch, left, top, right, bottom);
       for (const m of found) {
         const kd2 = world.monKinds[m.kind];
         if (!kd2.img) continue;
@@ -1682,7 +1848,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
 
     // The guide's steps (13d-2): numbered circles on the current segment's steps (where their floor is shown, as
     // NPCs). The step you're on is white and larger, done steps are faint, the ones still to do gold.
-    if (stepMarks.current && v.zoom >= STEPS_FROM) {
+    if (!clean && stepMarks.current && v.zoom >= STEPS_FROM) {
       const kq = Math.max(1, Math.round(window.devicePixelRatio || 1));
       const fq = Math.max(kq, Math.round(s / 32));
       ctx.imageSmoothingEnabled = false;
@@ -1746,7 +1912,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
 
     // Locked doors: the key they need, over the door (faint when its number isn't known); a white frame on the
     // selected one. An unlocked door is drawn open by the World, its key stays. Only with Door keys on (Labels and
-    // markers).
+    // markers); in a film too, as the names (no frame there).
     const kd = Math.max(1, Math.round(window.devicePixelRatio || 1));
     for (const { d, f } of showDoorKeysRef.current ? visibleDoors(world, v, left, top, right, bottom) : []) {
       const icon = world.iconCanvas(d.keyId), size = Math.round(s * 0.8);
@@ -1754,7 +1920,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       ctx.globalAlpha = d.key ? 1 : 0.6;
       ctx.drawImage(icon, Math.round(ox + f[0] * s + (s - size) / 2), Math.round(oy + f[1] * s + (s - size) / 2), size, size);
       ctx.globalAlpha = 1;
-      if (d === selectedDoor.current) {
+      if (!clean && d === selectedDoor.current) {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = kd;
         ctx.strokeRect(ox + f[0] * s + kd / 2, oy + f[1] * s + kd / 2, s - kd, s - kd);
       }
@@ -1763,7 +1929,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // NPCs over everything (roofs too): outfit, then the name above it in the client's outlined font, green like
     // a creature at full health (white when selected). Back to front, so the ones further south are on top.
     // "Creatures pop out" off: only where the game shows them, at their real size (npcShownFrame, kn 0 for npcRect).
-    const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), sel = selected.current;
+    const k = Math.max(1, Math.round(window.devicePixelRatio || 1)), sel = clean ? null : selected.current;
     const popOut = creaturesPopOutRef.current, kn = popOut ? k : 0;
     const sf = sel && npcShownFrame(world, sel, v, popOut);
     if (sf && v.zoom >= 32) {
@@ -1841,7 +2007,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         ctx.save();
         ctx.translate(label.x, label.y);
         ctx.scale(fs, fs);
-        const col = selectedShop.current?.id === sh.id ? '#ffffff' : SHOP_LABEL_COLOR;
+        const col = !clean && selectedShop.current?.id === sh.id ? '#ffffff' : SHOP_LABEL_COLOR;
         drawText(ctx, world.font, sh.name, 0, 0, col);
         if (label.avg) {
           ctx.fillStyle = SHOP_LABEL_COLOR;
@@ -1854,7 +2020,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     // The quest route (13e): the guide's legs, on the floor you're looking at (the surface ones also from the other
     // surface floors, fainter, as the route). The leg to the step you're on bright, the ones still to do dimmer, done
     // legs faint; the leg in the Route panel is drawn as the route below. Floor changes and boats: only the line.
-    if (questPaths.current?.length) {
+    if (!clean && questPaths.current?.length) {
       const fq = ([x, y, z]) => (v.z <= 7 && z <= 7 ? [x - (v.z - z), y - (v.z - z)] : [x, y]);
       const atq = (pt) => { const f = fq(pt); return [ox + (f[0] + 0.5) * s, oy + (f[1] + 0.5) * s]; };
       const order = { done: 0, todo: 1, cur: 2 };
@@ -1889,7 +2055,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     }
     // The route: a line through the tiles, bright on this floor, fainter dashes on other floors (see routeAlpha);
     // markers where the floor changes, green at the start, red at the end. Line widths in client pixels.
-    const rp = shownPath();
+    const rp = clean ? null : shownPath();
     if (rp && rp.length > 1) {
       const fr = ([x, y, z]) => (v.z <= 7 && z <= 7 ? [x - (v.z - z), y - (v.z - z)] : [x, y]);
       const at = (pt) => { const f = fr(pt); return [ox + (f[0] + 0.5) * s, oy + (f[1] + 0.5) * s]; };
@@ -2045,9 +2211,63 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         ctx.restore();
       }
     }
+    // A film's dissolve (above): the frame before, over the new one, fading out. It's moved and scaled with the
+    // camera (in floor 7's frame, so a floor change lines up), smoothly.
+    if (cp?.fade) {
+      const f = cp.fade, p = (performance.now() - f.t0) / f.ms;
+      if (p >= 1) cp.fade = null;
+      else {
+        const sc = s / f.s, d = frameShift(v.z) - frameShift(f.z);
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = 1 - p * p * (3 - 2 * p);
+        ctx.drawImage(cp.snap, ox + (d - f.ox / f.s) * s, oy + (d - f.oy / f.s) * s, W * sc, H * sc);
+        ctx.globalAlpha = 1;
+        more = true;
+      }
+    }
+    // The shot's Blur while the film passes floors (cinema.js blurAt): the frame drawn again over itself, blurred, at
+    // half size (the blur hides it); at the edges, where the blur thins out, the sharp frame shows through. Browsers
+    // without canvas filters show it sharp.
+    const br = cv ? cv.cam.blur * H * CINE_BLUR : 0;
+    if (br >= 0.5 && 'filter' in ctx) {
+      const bc = cp.blurCanvas || (cp.blurCanvas = document.createElement('canvas'));
+      const bw = Math.ceil(W / 2), bh = Math.ceil(H / 2);
+      if (bc.width !== bw || bc.height !== bh) { bc.width = bw; bc.height = bh; }
+      const bx = bc.getContext('2d');
+      bx.clearRect(0, 0, bw, bh);
+      bx.filter = `blur(${(br / 2).toFixed(2)}px)`;
+      bx.drawImage(canvas, 0, 0, bw, bh);
+      bx.filter = 'none';
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(bc, 0, 0, W, H);
+    }
+    // The cinematic panel open: the frame a shot added now takes in, the rest of the map dimmed; and the shots
+    // already added on this floor, as numbered dashed frames.
+    const cg = cineGuide.current;
+    if (cg) {
+      const g = guideRect(W, H, coverPx(), cg.aspect);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(g.x, g.y, g.w, g.h); ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = k;
+      ctx.strokeRect(g.x - k / 2, g.y - k / 2, g.w + k, g.h + k);
+      ctx.save();
+      ctx.setLineDash([4 * k, 4 * k]);
+      ctx.font = `bold ${Math.round(11 * k)}px Verdana, sans-serif`; ctx.textBaseline = 'top';
+      cg.shots.forEach((sh, i) => {
+        if (sh.z !== v.z) return;
+        const hh = sh.th / 2, hw = hh * cg.aspect, cx = sh.x + frameShift(v.z), cy = sh.y + frameShift(v.z);
+        if (cx + hw < left || cx - hw > right || cy + hh < top || cy - hh > bottom) return;
+        const x = ox + (cx - hw) * s, y = oy + (cy - hh) * s;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3 * k; ctx.strokeRect(x, y, 2 * hw * s, 2 * hh * s);
+        ctx.strokeStyle = '#f0c850'; ctx.lineWidth = k; ctx.strokeRect(x, y, 2 * hw * s, 2 * hh * s);
+        ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x, y, 18 * k, 15 * k);
+        ctx.fillStyle = '#f0c850'; ctx.fillText(String(i + 1), x + 4 * k, y + 2 * k);
+      });
+      ctx.restore();
+    }
     placeTalk(talkEl.current, talkRef.current, v, ox, oy, s, W, H);
-    // The minimap follows every change of the map (and gets its images the same way).
-    if (miniRef.current) mini.current = drawMini(miniRef.current, world, v, s, viewBox.current);
+    // The minimap follows every change of the map (and gets its images the same way). (Hidden while a film plays.)
+    if (miniRef.current && !clean) mini.current = drawMini(miniRef.current, world, v, s, viewBox.current);
     if (more) frame.current = requestAnimationFrame(draw);
   }, []);
 
@@ -2234,19 +2454,29 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onPop); };
   }, [syncUrl, viewChanged]);
 
-  // Canvas size follows the element, in device pixels.
-  useEffect(() => {
+  // Canvas size follows the element, in device pixels. On a film's stage: the frame's shape, as large as fits,
+  // centred (black around it).
+  const sizeCanvas = useCallback(() => {
     const el = wrapRef.current, canvas = canvasRef.current;
-    if (!el || !canvas) return undefined;
-    const ro = new ResizeObserver(() => {
-      const r = window.devicePixelRatio || 1;
-      canvas.width = Math.round(el.clientWidth * r);
-      canvas.height = Math.round(el.clientHeight * r);
-      redraw();
-    });
+    if (!el || !canvas) return;
+    const r = window.devicePixelRatio || 1, cp = cine.current;
+    let w = el.clientWidth, h = el.clientHeight;
+    if (cp) {
+      const b = frameBox(w, h, cp.aspect);
+      Object.assign(canvas.style, { position: 'absolute', left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+      w = b.w; h = b.h;
+    } else canvas.removeAttribute('style');
+    canvas.width = Math.round(w * r);
+    canvas.height = Math.round(h * r);
+    redraw();
+  }, [redraw]);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !canvasRef.current) return undefined;
+    const ro = new ResizeObserver(sizeCanvas);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [redraw, ready]);
+  }, [sizeCanvas, ready]);
 
   // ---------- view changes ----------
   // sx, sy: the screen point zoomed around (default: the centre).
@@ -2371,6 +2601,183 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     hashTimerFly.current = setTimeout(viewChanged, dur + 50); // the URL once it has arrived
   }, [viewChanged]);
 
+  // ---------- cinematic mode (engine/cinema.js, CinemaPanel) ----------
+  const addShot = (shot) => setCinema((c) => ({
+    ...c,
+    shots: [...c.shots, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, move: 'leap', dur: 4, hold: 2, ...shot }],
+  }));
+  // The frame on the map (guideRect): its box, the scale, its middle on the canvas (px, py) and in floor v.z's frame.
+  const guideNow = () => {
+    const c = canvasRef.current, v = view.current, s = anim.current.s;
+    const g = guideRect(c.width, c.height, coverPx(), frameAspect(cinema.frame));
+    const ox = Math.round(c.width / 2 - v.x * s), oy = Math.round(c.height / 2 - v.y * s), px = g.x + g.w / 2, py = g.y + g.h / 2;
+    return { g, s, px, py, fx: (px - ox) / s, fy: (py - oy) / s };
+  };
+  // "Add this view": what's in the frame now, as it's drawn (floor, layers).
+  const cineAdd = () => {
+    const v = view.current, { g, s, fx, fy } = guideNow(), sh = frameShift(v.z);
+    addShot({ x: fx - sh, y: fy - sh, z: v.z, cut: v.z > 7 ? 0 : v.cut, th: g.h / s });
+  };
+  // "Add game view" (or right-click "Game view here"): the game's view, 15 x 11 tiles around tile [x, y, z] (default:
+  // the tile seen in the frame's middle), with the floors above drawn as the client would there (gameCut, once those
+  // floors are loaded).
+  const cineAddGame = async (tile) => {
+    const world = worldRef.current;
+    if (!world || !canvasRef.current) return;
+    let t = tile;
+    if (!t) { const { px, py } = guideNow(), st = seenTileAt({ x: px, y: py }); t = [st.x, st.y, st.z]; }
+    const [x, y, z] = t, C = world.CHUNK, need = gameCutTiles(x, y, z);
+    for (let i = 0; i < 100 && !need.every(([tx, ty, tz]) => world.chunkReady(tz, Math.floor(tx / C), Math.floor(ty / C))); i++) await sleep(50);
+    const sh = frameShift(z);
+    addShot({ x: x + 0.5 - sh, y: y + 0.5 - sh, z, cut: gameCut(world, x, y, z), th: GAME_H, game: true });
+  };
+  // "Go": the map shows the shot in the frame.
+  const cineGo = (shot) => {
+    const c = canvasRef.current, v = view.current, a = anim.current;
+    if (!c) return;
+    const g = guideRect(c.width, c.height, coverPx(), frameAspect(cinema.frame));
+    const s = Math.max(ZOOMS[0], Math.min(ZOOMS[ZOOMS.length - 1], g.h / shot.th));
+    flight.current = null;
+    v.z = shot.z; v.cut = shot.cut; v.zoom = a.s = s; a.anchor = null;
+    v.x = shot.x + frameShift(shot.z) - (g.x + g.w / 2 - c.width / 2) / s;
+    v.y = shot.y + frameShift(shot.z) - (g.y + g.h / 2 - c.height / 2) / s;
+    viewChanged();
+  };
+  // Loads the film's way before it plays, so nothing is black or blurry while it does: the overview images and map
+  // data along it, then its sprite chunks in the order they're needed, as many as the cache keeps (the rest are
+  // built ahead while it plays, see draw). cp.plan: every chunk it needs, { c: [z, cx, cy, ts, cut], first, last
+  // (seconds), pre (drawn here) }. False when the film was stopped or started again meanwhile.
+  const prepareCinema = async (cp, gen) => {
+    const world = worldRef.current, live = () => cine.current === cp && cp.gen === gen;
+    const plan = new Map(), ovs = new Map();
+    for (let t = 0; t <= cp.tl.total + 1e-6; t += 0.02) {
+      const cv = cineView(cp.tl, t, cp.W, cp.H);
+      for (const o of cineOverviews(world, cv)) ovs.set(o.join(':'), o);
+      for (const c of cineChunks(world, cv)) {
+        const key = c.join(), e = plan.get(key);
+        if (e) e.last = t; else plan.set(key, { c, first: t, last: t, pre: false });
+      }
+    }
+    cp.plan = [...plan.values()];
+    const ovList = [...ovs.values()], total = cp.plan.length + ovList.length;
+    ovList.forEach((o) => world.overview(...o));
+    for (;;) {
+      if (!live()) return false;
+      const left = cp.plan.filter((e) => !world.chunkInputs(e.c[0], e.c[1], e.c[2], 'above', e.c[4]).ready).length
+        + ovList.filter((o) => world.overviewLoading(...o)).length;
+      setCineBusy(`Loading the way: ${Math.round(100 * (1 - left / Math.max(1, total)))}%`);
+      if (!left) break;
+      await sleep(100);
+    }
+    const C = world.CHUNK, limit = CACHE_PIXELS * 0.7, all = cp.plan.reduce((n, e) => n + (C * e.c[3]) ** 2, 0);
+    let used = 0, last = performance.now();
+    for (const e of cp.plan) {
+      const px = (C * e.c[3]) ** 2;
+      if (used + px > limit) break;
+      const c = world.chunkCanvas(e.c[0], e.c[1], e.c[2], 'above', e.c[3], { n: 1 }, e.c[4]);
+      if (c) { used += px; e.pre = true; chunkShown.set(c, 0); }
+      if (performance.now() - last > 40) {
+        setCineBusy(`Drawing the way: ${Math.round((100 * used) / Math.max(1, Math.min(limit, all)))}%`);
+        await sleep(0);
+        if (!live()) return false;
+        last = performance.now();
+      }
+    }
+    return live();
+  };
+  // (Again) from the start: held on the first shot while the way loads, then the clock starts.
+  const startCinema = async (cp) => {
+    const gen = ++cp.gen;
+    cp.t0 = null; cp.fade = null; cp.look = null; cp.last = null;
+    redraw();
+    // The floors a move passes depend on the minimap (cineCover): its images first (up to 2 s), then the timeline
+    // again. (It holds on the first shot meanwhile, which the timeline doesn't change.)
+    for (let i = 0; i < 40; i++) {
+      const r = cp.timeline();
+      cp.tl = r.tl;
+      if (!r.unknown) break;
+      await sleep(50);
+      if (cine.current !== cp || cp.gen !== gen) return;
+    }
+    if (!(await prepareCinema(cp, gen))) return;
+    setCineBusy(null);
+    cp.t0 = performance.now();
+    redraw();
+  };
+  // Play: the stage up (the map alone over the window, or the screen with "Full screen"), then startCinema, loaded
+  // for the canvas it has there once that's settled. Space plays it again, Esc (or leaving full screen) ends it, back
+  // to where the map was.
+  const playCinema = () => {
+    const world = worldRef.current, { shots } = cinema;
+    if (!world?.map || !shots.length || cine.current) return;
+    const aspect = frameAspect(cinema.frame);
+    // The floors a move between floors passes: those with map data near where it goes (16 tiles around).
+    const floorsOn = (z0, z1, x, y) => {
+      const out = [z0], st = z1 > z0 ? 1 : -1;
+      for (let z = z0 + st; z !== z1; z += st) {
+        const X = Math.floor(x + frameShift(z)), Y = Math.floor(y + frameShift(z));
+        if (world.floors.includes(z) && world.hasData(z, X - 16, Y - 16, X + 16, Y + 16)) out.push(z);
+      }
+      out.push(z1);
+      return out;
+    };
+    // Of those, the ones that would show (almost) nothing in the frame when they come are left out (cineCover; while
+    // the minimap is loading they count as shown, and timeline() says how many it couldn't tell yet).
+    let unknown = 0;
+    const shows = (z, x, y, th) => {
+      const c = cineCover(world, z, x, y, th, aspect);
+      if (c == null) unknown++;
+      return c == null || c >= CINE_MIN_COVER;
+    };
+    const timeline = () => {
+      unknown = 0;
+      const tl = buildTimeline(shots, { delay: cinema.delay, fly: cineFly(aspect), floorsOn, shows });
+      return { tl, unknown };
+    };
+    cancelAnimationFrame(glide.current);
+    flight.current = null;
+    setMenu(null); setHover(null); setHoverLink(null);
+    const cp = { aspect, tl: timeline().tl, timeline, plan: [], t0: null, gen: 0, full: false, before: { view: { ...view.current }, s: anim.current.s } };    cine.current = cp;
+    // (Full screen can be refused, or never answered, e.g. in a frame: then the stage fills the window.)
+    const full = cinema.full && wrapRef.current?.requestFullscreen
+      ? Promise.race([wrapRef.current.requestFullscreen().then(() => { cp.full = true; }, () => {}), sleep(1500)]) : Promise.resolve();
+    setStaged(true);
+    full.then(() => sleep(150)).then(() => { if (cine.current === cp && cp.t0 == null && !cp.gen) cineKeys.current.again(); });
+  };
+  const stopCinema = () => {
+    const cp = cine.current;
+    if (!cp) return;
+    cine.current = null;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    Object.assign(view.current, cp.before.view);
+    anim.current = { s: cp.before.s, anchor: null };
+    setStaged(false); setCineBusy(null);
+    sizeCanvas();
+    viewChanged();
+  };
+  const cineKeys = useRef(null);
+  cineKeys.current = {
+    stop: stopCinema,
+    again: () => {
+      const cp = cine.current, c = canvasRef.current;
+      if (!cp || !c) return;
+      cp.W = c.width; cp.H = c.height;
+      startCinema(cp);
+    },
+  };
+  useEffect(() => {
+    if (!staged) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cineKeys.current.stop(); }
+      else if (e.key === ' ') { e.preventDefault(); cineKeys.current.again(); }
+    };
+    const onFull = () => { if (!document.fullscreenElement && cine.current?.full) cineKeys.current.stop(); };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('fullscreenchange', onFull);
+    return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('fullscreenchange', onFull); };
+  }, [staged]);
+  useEffect(() => { sizeCanvas(); }, [staged, sizeCanvas]);
+
   // ---------- route ----------
   // Back (6c). pushBack: remember where you are now (before a jump). With the URL in sync, the current history entry
   // is marked and a new one added, so the browser's back key comes back here too.
@@ -2483,6 +2890,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     else redraw();
   }, [showRefresh, ready, redraw]);
   useEffect(() => { redraw(); }, [showLabels, showTownNames, showNpcNames, creaturesPopOut, showShops, showSpawnAmounts, showSpawnTimes, showQuestHints, showDoorKeys, redraw]);
+  // The cinematic panel's frame and shots on the map (draw() reads cineGuide).
+  useEffect(() => { redraw(); }, [cinemaOpen, cinema, staged, redraw]);
   const showRoute = useCallback((path) => {
     const c = canvasRef.current;
     if (!path?.length || !c) return;
@@ -2881,7 +3290,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   };
 
   const onPointerDown = (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (cine.current || (e.button !== 0 && e.pointerType === 'mouse')) return; // (a film playing: no input)
     cancelAnimationFrame(glide.current);
     flight.current = null;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -2922,6 +3331,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   };
 
   const onPointerMove = (e) => {
+    if (cine.current) return;
     const p = toCanvas(e);
     if (!pointers.current.has(e.pointerId)) {
       const seen = seenTileAt(p);
@@ -3063,6 +3473,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (!c) return undefined;
     const onWheel = (e) => {
       e.preventDefault();
+      if (cine.current) return;
       const acc = wheelAcc.current;
       if (acc.ctrl !== e.ctrlKey) { acc.v = 0; acc.ctrl = e.ctrlKey; }
       acc.v += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
@@ -3084,7 +3495,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   }, [zoomTo, layerBy, ready]);
 
   const onKeyDown = (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' || cine.current) return;
     const c = canvasRef.current, step = Math.min(c.width, c.height) / 4;
     if (e.ctrlKey && ['+', '=', '-'].includes(e.key)) { // Ctrl + +/-: depth, like Ctrl + wheel (not the page zoom)
       e.preventDefault();
@@ -3188,11 +3599,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           for steps and dialogs). Open until closed; the map gets narrower. Folded in, a › tab on the left edge folds
           it out (user 2026-11-24: replaces the Quests button). */}
       {/* Spells (slice 22b) next to it; the one that is open has its ‹ in its title instead. */}
-      {!(questsOpen || spellsOpen) && ready && (
+      {!(questsOpen || spellsOpen || cinemaOpen) && ready && (
         <div className="tm-fold-outs" style={{ zoom: uiScale / dpr }}>
           <button type="button" className="tm-fold-out" onClick={() => setQuestsOpen(true)}
             title={questSel ? `Quests: ${questSel.quest.n}` : 'Quests'} aria-label="Fold the quest panel out">Quests ›</button>
           <button type="button" className="tm-fold-out" onClick={openSpells} title="Spellbook: which spells you can learn, where and for how much" aria-label="Open the spellbook">Spells ›</button>
+          {cinemaOn && <button type="button" className="tm-fold-out" onClick={openCinema} title="Cinematic mode: camera moves over the map to record, for films (turned off in Settings)" aria-label="Open the cinematic mode">Cinema ›</button>}
+        </div>
+      )}
+      {cinemaOpen && world && (
+        <div className="tm-side tm-left" ref={leftRef} style={{ zoom: uiScale / dpr }}>
+          <CinemaPanel
+            world={world} cinema={cinema} onChange={setCinema} onAdd={cineAdd} onAddGame={() => cineAddGame()} onGo={cineGo}
+            onPlay={playCinema} busy={cineBusy} onClose={() => setCinemaOpen(false)}
+          />
         </div>
       )}
       {spellsOpen && world && (
@@ -3233,18 +3653,20 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
           )}
         </div>
       )}
-      <div className="tm-map" ref={wrapRef} tabIndex={0} onKeyDown={onKeyDown}>
+      <div className={`tm-map${staged ? ' tm-stage' : ''}`} ref={wrapRef} tabIndex={0} onKeyDown={onKeyDown}>
         <canvas
           ref={canvasRef} className="tm-canvas"
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
           onPointerLeave={(e) => { setHover(null); setHoverLink(null); plateTipAt(e, null); }}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (cine.current) return;
             const r = wrapRef.current.getBoundingClientRect(), t = seenTileAt(toCanvas(e));
             setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, tile: [t.x, t.y, t.z] });
           }}
         />
         {!ready && <div className="tm-loading">Loading map...</div>}
+        {staged && cineBusy && <div className="tm-cine-loading">{cineBusy}</div>}
         {plateTip && (() => {
           const { p, onPlate } = plateTip;
           // On a plate: where it opens the way; elsewhere: the plate (its first, for Demon Helmet's two).
@@ -3365,6 +3787,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                 // With exivas on it adds one (user 2026-11-27: it looked like it started over; a friend's exiva is added the same way).
                 // One still waiting for its answer is moved, not added to (user 2026-11-27).
                 [exivas.some((r) => !r.ans) ? 'Move exiva here' : exivas.length ? 'Add exiva here' : 'Exiva here', () => startExiva(menu.tile)],
+                // Cinematic mode open: a shot of the game's view from this tile.
+                ...(cinemaOpen ? [['Game view here', () => cineAddGame(menu.tile)]] : []),
                 ...(exivas.length ? [['Clear exiva', clearExiva]] : []),
                 // Editors (14a): a locked door on the map that just opens is marked "Not locked" for everyone.
                 ...(login.editor && dbCfg && world?.allDoorAt?.has(menu.tile.join(','))
@@ -3584,6 +4008,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
                 </label>
                 {showHouses && houseNote && <div className="tm-muted">{houseNote}</div>}
                 <div className="tm-muted">Coloured tiles are reset at server save; items stay on the others.{world?.map?.refreshBorrowed ? ' This map has none of its own and borrows them from another version.' : ''}</div>
+              </div>
+              <div className="tm-section">
+                <div className="tm-section-title">Films</div>
+                <label className="tm-check" title="Camera moves over the map (pans, frog leaps, dives through floors) played in a clean frame to record with OBS">
+                  <input type="checkbox" checked={cinemaOn} onChange={(e) => setCinemaOn(e.target.checked)} />
+                  <span>Cinematic mode</span>
+                </label>
+                <div className="tm-muted">Experimental. While it's on, a Cinema tab next to Quests and Spells opens it.</div>
               </div>
             </div>
             <div className="tm-settings-buttons">
