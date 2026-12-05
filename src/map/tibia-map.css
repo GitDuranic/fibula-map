@@ -564,3 +564,11 @@
 .tm-town-npcs { overflow: hidden; text-overflow: ellipsis; color: #8a8a8a; }
 .tm-town-npcs .tm-link { text-decoration: none; }
 .tm-town-npcs .tm-link:hover { text-decoration: underline; }
+/* editors: Not loot (24b) */
+.tm-town-mark {
+  flex: none; width: 16px; height: 16px; padding: 0; font: inherit; line-height: 14px; color: #c0c0c0; cursor: pointer;
+  background: var(--tm-stone); background-color: #474747;
+  border: 1px solid; border-color: var(--tm-light) var(--tm-dark) var(--tm-dark) var(--tm-light);
+}
+.tm-town-mark:hover { color: #fff; }
+.tm-town-hidden .tm-town-sell { opacity: 0.55; }

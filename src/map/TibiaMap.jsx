@@ -17,6 +17,7 @@ import ShopWindow from './ShopWindow.jsx';
 import RoutePanel, { speedOf, climbOf, MAX_STOPS, plateText } from './RoutePanel.jsx';
 import { createRouter, routeTime, joinLegs, joinRoutes } from './engine/router.js';
 import { fetchTileFixes, setTileFix } from './engine/tilefixes.js';
+import { fetchNotLoot, setNotLoot } from './engine/notloot.js';
 import { fetchHouseRenters } from './engine/houserenters.js';
 import { shopsOn, isShopOwner } from './engine/shops.js';
 import { fetchReviews, rating } from './engine/shopreviews.js';
@@ -756,6 +757,8 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   townRef.current = town;
   // The town names drawn last frame, { t, x, y, w, h } in canvas pixels, so a click on one opens its window.
   const drawnTowns = useRef([]);
+  // Item ids the editors marked "Not loot" (24b, database step 36): left out of the town windows.
+  const [notLoot, setNotLootState] = useState(() => new Set());
   // Unlocked doors (see doorUnit), remembered in this browser (a convenience; it works without storage too).
   const [doors, setDoorsState] = useState(() => {
     try { const d = JSON.parse(window.localStorage.getItem('tm-doors') || '{}'); return { all: !!d.all, open: Array.isArray(d.open) ? d.open : [] }; }
@@ -1071,6 +1074,18 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       redraw();
       setLocNote(null);
     } catch (e) { setLocNote(`Could not save the tile fix: ${e.message || e}`); }
+  };
+  // The "Not loot" items (24b): everyone reads them once; the item ids are the same on every map version.
+  useEffect(() => {
+    if (dbCfg) fetchNotLoot(dbCfg).then(setNotLootState).catch(() => { /* step 36 not run: every loot item shows */ });
+  }, [dbCfg]);
+  // An editor marks an item "Not loot" (on) or takes the mark away; the lists change once the database has it.
+  const markNotLoot = async (id, on) => {
+    try {
+      await setNotLoot(dbCfg, id, on);
+      setNotLootState((cur) => { const n = new Set(cur); if (on) n.add(id); else n.delete(id); return n; });
+      setLocNote(null);
+    } catch (e) { setLocNote(`Could not save Not loot: ${e.message || e}`); }
   };
   const flight = useRef(null); // a fly-to in progress: { fx, fy, tx, ty, t0, dur }
   // Exiva (right-click "Exiva here"): the casts, [{ p: [x, y, z], ans: { band, dir } or null }]. The last one may still
@@ -3349,13 +3364,13 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         )}
         {town && world && (
           <TownWindow
-            world={world} town={town} onClose={() => setTown(null)} onItem={(id) => setItem({ id, fluid: null })}
+            world={world} town={town} notLoot={notLoot} onNotLoot={login.editor ? markNotLoot : null} onClose={() => setTown(null)} onItem={(id) => setItem({ id, fluid: null })}
             onNpc={(n) => { jump({ x: n.p[0], y: n.p[1], z: n.p[2] }); selectNpc(n); }}
           />
         )}
         {item && world && (
           <ItemWindow
-            world={world} item={item} onClose={() => setItem(null)}
+            world={world} item={item} onClose={() => setItem(null)} notLoot={notLoot} onNotLoot={login.editor ? markNotLoot : null}
             onNpc={(n) => { jump({ x: n.p[0], y: n.p[1], z: n.p[2] }); selectNpc(n); }}
           />
         )}

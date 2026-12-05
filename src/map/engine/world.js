@@ -735,7 +735,14 @@ export class World {
   // Best place to sell (Town window, user 2026-12-05): the loot that sells for the most in this town, i.e. no other
   // town pays more (a tie counts for each town). Loot = an item some monster drops (monKinds loot) that an NPC buys;
   // fluids are left out (no monster drops one). An NPC's town is townOf. [{ id, price, npcs }] best price first.
+  // Editors' "Not loot" items (24b) are left out by the Town window, not here.
   bestSellsIn(town) {
+    this.sellableLoot(0);
+    return this.bestSells.get(town) || [];
+  }
+
+  // Is this item loot that an NPC buys (so it's in some town's list, and editors can mark it "Not loot")?
+  sellableLoot(id) {
     if (!this.bestSells) {
       const loot = new Set();
       for (const m of this.monKinds || []) for (const [id] of m.loot || []) loot.add(id);
@@ -759,8 +766,9 @@ export class World {
         }
       }
       for (const rows of this.bestSells.values()) rows.sort((a, b) => b.price - a.price || this.itemName(a.id).localeCompare(this.itemName(b.id)));
+      this.lootIds = new Set(best.keys());
     }
-    return this.bestSells.get(town) || [];
+    return this.lootIds.has(id);
   }
 
   // The nearest real town to a position (for "Al Dee, Rookgaard").

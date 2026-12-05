@@ -160,7 +160,7 @@ Agree each slice before building it, then build one at a time.
 17. **Players in houses** (asked for 2026-11-24): a Settings option that shows each house's renter in the house, from a friend's Project Fibula stats API (https://api.projectfibula.org/docs). 17a names, 17b characters (both built), 17c data from Supabase filled daily by Ryndean's server (built on branch `house-renters-db`). See "Slice 17" under the UI round below.
 21. **Heart's shop** (asked for 2026-11-29): a player's shop on the map, always shown, with reviews and stars. See "Slice 21" under "Decisions made while building".
 23. **Labels and markers** (asked for by a player through Ryndean, 2026-12-03, built): a Settings switch for what the map draws over the game world, with town names, NPC names, creatures popping out, shops, spawn amounts and spawn timers under it, for recordings of the map. See "Labels and markers" under slice 2c.
-24. **Best place to sell per town** (asked for 2026-12-05): a Town window with the loot that sells for the most in that town. 24a the window (built), 24b editors hide items that aren't loot. See "Slice 24" under "Decisions made while building".
+24. **Best place to sell per town** (asked for 2026-12-05): a Town window with the loot that sells for the most in that town. 24a the window, 24b editors hide items that aren't loot (both built; 24b needs database step 36). See "Slice 24" under "Decisions made while building".
 
 ## Slice 15 plan: 7.1 / 7.2 switch (agreed with the user 2026-11-23)
 - **Source:** `C:\git\tibia assets\tibia7.2` (`map72.otbm`, `map-spawn.xml`), already converted to `public/map-data-72` on 2026-11-22 (see slice 1, "Trying other map versions").
@@ -508,6 +508,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
   - Opening the town window closes the NPC, monster, door, shop and item windows. Opening any of those closes it, as with the other windows.
   - Numbers on 7.2: 124 loot items are bought somewhere. Thais 88, Edron 44, Ab'Dendriel 39, Venore 29, Kazordoon 26, Rookgaard 24, Darashia 17, Carlin 11. Many cheap items (club 1 gp, dagger 2 gp) show in several towns because those towns pay the same.
   - Tested on 7.2 (test server 5182): Edron from search, the Edron name clicked at zoom 14.5, item name → item window under it, NPC → Willard's window, Back → Edron + item window again. No console errors.
+- **24b (built 2026-12-05, database step 36 = `C:\git\tibia-map\supabase\migrations\0036_map_not_loot.sql`):**
+  - Table `map_not_loot` (item_id): everyone reads, only editors (`map_is_editor()`) add and remove. **For all map versions at once**: item ids are the same on 7.1 and 7.2 (one client).
+  - Item window: editors get a **Not loot** tick on items that are in some town's list (monster loot an NPC buys, not a fluid). Ticked = left out of every Town window, for everyone.
+  - Extra (not asked, to make removing many items quick): in the Town window editors get a small **×** on each row that does the same, and the town's marked items in a greyed **"Not loot (only editors see these)"** section at the bottom with **↺** to put one back. Players see neither.
+  - Hiding an item only takes it off the lists. Ties don't change: another town's price is still compared.
+  - Read once when the map opens (`engine/notloot.js`, plain REST like the tile fixes). Before step 36 is run the list is empty and every loot item shows. Saving then says "Database step 36 has not been run yet." under the search.
+  - Tested on the test server with the editor view forced on locally (not committed): 88 × in Thais, the Not loot tick on golden armor, and the "step 36 not run" message. Saving for real still needs step 36 run and an editor login.
 
 ### Slice 22: spellbook (asked for 2026-11-30, slices to agree)
 - **Asked (user):** "which spells I can buy where" is hard to see. Wanted: "Spells" opens a spellbook like the one in the game; click Knight, Paladin, Sorcerer or Druid to see that vocation's spells; each spell has an icon (the rune for rune spells, otherwise an item that shows the spell, e.g. boots of haste for haste, something for invisible); from a spell you see which NPCs in which towns teach it, the price, and the words to cast it; the book can be searched.
