@@ -20,10 +20,15 @@ export const climbOf = (c) => (c.levitate ? CLIMB_SPELL : 0) | (c.parcels ? CLIM
 export const MAX_STOPS = 9;
 
 // A place for a route (from a search result): { label, pos: [x, y, z] }, or null for results without a spot.
-export function routePoint(r) {
+// A quest is its reward chest on this map version (user 2026-12-06: picking Double Hero Quest as To did nothing).
+export function routePoint(r, world) {
   if (r.kind === 'Position') return { label: r.name, pos: [r.pos.x, r.pos.y, r.pos.z] };
   if (r.kind === 'NPC') return { label: r.npc.n, pos: r.npc.p };
   if (r.place) return { label: r.name, pos: r.place.p };
+  if (r.kind === 'Quest') {
+    const c = world?.questChests().chests.find((x) => x.quest === r.quest);
+    return c ? { label: r.name, pos: c.p } : null;
+  }
   return null;
 }
 
@@ -36,11 +41,11 @@ function RouteField({ world, label, point, onPick, placeholder, children, autoFo
   const value = text ?? point?.label ?? '';
   const search = (t) => {
     setText(t);
-    setResults(world.search(t, 20).filter((r) => r.kind !== 'Item').slice(0, 10));
+    setResults(world.search(t, 20).filter((r) => r.kind !== 'Item' && routePoint(r, world)).slice(0, 10)); // only what has a spot
     setActive(0);
   };
   const pick = (r) => {
-    const p = r && routePoint(r);
+    const p = r && routePoint(r, world);
     if (!p) return;
     setText(null);
     setResults([]);
@@ -49,7 +54,7 @@ function RouteField({ world, label, point, onPick, placeholder, children, autoFo
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); pick(results[active] || world.search(value, 20).find((r) => r.kind !== 'Item')); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(results[active] || world.search(value, 20).find((r) => r.kind !== 'Item' && routePoint(r, world))); }
     else if (e.key === 'Escape') { setText(null); setResults([]); onCancel?.(); }
   };
   return (
