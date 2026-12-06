@@ -610,8 +610,8 @@ export class World {
   }
 
   // ---------- houses (slice 17a) ----------
-  // houses.json: [[house name, x, y, z]] (a spot inside each house), or null when this data folder has none (only
-  // the 7.2 map has a house list).
+  // houses.json: [[house name, x, y, z]] (a spot inside each house), or null when this data folder has none
+  // (converted without --houses).
   loadHouses() {
     this.housesPromise ||= fetch(`${this.base}/houses.json`)
       .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))

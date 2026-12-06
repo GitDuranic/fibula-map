@@ -105,7 +105,9 @@ full convert: `node tools/refresh-tiles.js "<map>.otbm" public/map-data`.
 The house list for "Players in houses" comes with `--houses`, or without a full convert:
 `node tools/houses.js "<map>.otbm" "<house list>.xml" public/map-data-72`. The renters and their outfits come from
 Supabase (table `map_house_renters`, database step 28), which one of Ryndean's servers fills once a day from the
-Project Fibula API (see `docs/house-renters-job-v2.md`).
+Project Fibula API (see `docs/house-renters-job-v2.md`). The renters are the live server's, which runs 7.2, so the 7.1
+map is converted without `--houses`. Its house list (`Tibia71-house.xml`, every house named since 2026-12-06) is kept
+for later house features, such as finding houses, guild halls or comparing the two versions.
 
 To put the map inside another React site instead, use the component directly:
 
