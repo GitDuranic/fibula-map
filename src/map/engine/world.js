@@ -32,6 +32,8 @@ const loadJson = async (src) => {
 // Big sprites (up to 2x2 tiles) and elevation reach up-left out of their tile, so a chunk also draws
 // this many tiles of its right and bottom neighbours.
 const OVERHANG = 2;
+// How often a map file that failed to load is asked for again before it counts as missing (World.retryLoad).
+const LOAD_TRIES = 6;
 // Chunk canvases kept in memory, in pixels (~4 bytes each). Exported for the cinematic mode, which draws a film's
 // chunks before it plays, as many as fit.
 export const CACHE_PIXELS = 48 * 1024 * 1024;
@@ -69,6 +71,7 @@ export class World {
     this.cachedPixels = 0;
     this.overviews = new Map(); // "set:level:bx:by" -> Image | 'loading' | 'missing'
     this.minis = new Map(); // "z:mx:my" -> Image | 'loading' | 'missing'
+    this.loadTries = new Map(); // "chunk|ov|mini|<key>" -> failed loads so far (see retryLoad)
   }
 
   async load() {
@@ -354,8 +357,19 @@ export class World {
       });
       this.chunks.set(k, tiles);
       this.onChange();
-    }, () => { this.chunks.set(k, 'missing'); this.onChange(); });
+    }, () => this.retryLoad(this.chunks, k, 'chunk'));
     return null;
+  }
+
+  // A file the map has (it's in the index) that didn't load: a network hiccup, or too many requests at once while
+  // zooming in. It stays 'loading' and is asked for again a little later, up to LOAD_TRIES times; only then 'missing'.
+  // (User 2026-12-06: "often when i zoom in ... it stays fuzzy": a chunk that failed once was 'missing' for good, so
+  // the sprite chunks were drawn and cached without it and the blurry overview showed through until a reload.)
+  retryLoad(map, k, kind) {
+    const tk = `${kind}|${k}`, n = (this.loadTries.get(tk) || 0) + 1;
+    this.loadTries.set(tk, n);
+    if (n >= LOAD_TRIES) { map.set(k, 'missing'); this.onChange(); return; }
+    setTimeout(() => { if (map.get(k) === 'loading') { map.delete(k); this.onChange(); } }, Math.min(8000, 400 * 2 ** n));
   }
 
   // Is the chunk known (loaded, or there is none)? Starts loading it if not.
@@ -874,7 +888,7 @@ export class World {
         }
         this.onChange();
       },
-      () => { this.overviews.set(k, 'missing'); },
+      () => this.retryLoad(this.overviews, k, 'ov'),
     );
     return null;
   }
@@ -894,7 +908,7 @@ export class World {
     this.minis.set(k, 'loading');
     loadImage(`${this.base}/minimap/${z}/${mx}_${my}.png`).then(
       (img) => { this.minis.set(k, img); this.onChange(); },
-      () => { this.minis.set(k, 'missing'); },
+      () => this.retryLoad(this.minis, k, 'mini'),
     );
     return null;
   }
