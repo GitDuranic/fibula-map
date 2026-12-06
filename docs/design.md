@@ -715,6 +715,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - It **follows the map's zoom**: at zoom 32 it has 1 client pixel per tile, the client's own minimap scale, and further out it stops once the whole world fits. Zoomed in it shows sharp squares; shrunk below 1 px per tile it's smoothed. The map's view is a white frame on it.
 - It is centred on the map's centre, except near the world's edge, where it stops at the edge and the frame moves off centre instead.
 - **Click** on it: the map goes there (same floor, zoom and layers). **Drag** it: the map is pulled along, like dragging the map itself but faster. Hovering shows the position under the mouse.
+- **Wheel** on it (Ryndean 2026-12-05: "zooming towards where your cursor is on the minimap, like it does for the visual window"): the map zooms around the spot under the mouse on the minimap, as the wheel does on the map (same speed-up, Ctrl + wheel a floor). Since the minimap follows the map's zoom and centre, that spot stays under the mouse on the minimap too; zoomed all the way out, where the minimap stands still, the map's frame on it shrinks towards the mouse (or grows away from it). The spot can be outside the map's view: then the view moves towards it as it zooms in.
 - Size: `MINI_W` × `MINI_H` (158 × 158 client pixels, inside a 1 px inset border); the scale is `MINI_PER_TILE` in `TibiaMap.jsx`.
 
 ### Faster routes (built 2026-11-14, user: "path finding is kind of slow")

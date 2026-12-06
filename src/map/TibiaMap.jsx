@@ -3469,12 +3469,17 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
   };
 
   // Wheel: x1.1 a notch, faster when spun (trackpads add up small deltas); Ctrl + wheel: one floor per notch
-  // (forward = down). Not passive, so the page neither scrolls nor zooms.
+  // (forward = down). Not passive, so the page neither scrolls nor zooms. Over the minimap too (Ryndean 2026-12-05:
+  // "zooming towards where your cursor is on the minimap, like it does for the visual window"): the map zooms around
+  // the spot under the mouse there. The minimap follows the map's zoom, so that spot stays under the mouse on the
+  // minimap as it does on the map; zoomed all the way out the minimap stands still and the map's frame on it shrinks
+  // towards the mouse.
   const wheelAcc = useRef({ v: 0, ctrl: false });
   useEffect(() => {
-    const c = canvasRef.current;
+    const c = canvasRef.current, mc = miniRef.current;
     if (!c) return undefined;
-    const onWheel = (e) => {
+    // around(e): the point on the map's canvas the zoom keeps still (null: the centre).
+    const wheel = (around) => (e) => {
       e.preventDefault();
       if (cine.current) return;
       const acc = wheelAcc.current;
@@ -3490,11 +3495,24 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       acc.run = acc.dir === dir && now - (acc.t || 0) < WHEEL_FAST_MS ? acc.run + 1 : 0;
       acc.dir = dir; acc.t = now;
       const f = Math.min(2, 1.1 * 1.1 ** acc.run);
-      const p = toCanvas(e);
-      zoomTo(view.current.zoom * f ** dir, p.x, p.y);
+      const p = around(e);
+      zoomTo(view.current.zoom * f ** dir, p?.x, p?.y);
     };
+    const onWheel = wheel(toCanvas);
+    // The spot under the mouse on the minimap, where it is on the map's canvas (often outside it).
+    const onMiniWheel = wheel((e) => {
+      const m = mini.current;
+      if (!m) return null;
+      const r = mc.getBoundingClientRect(), k = mc.width / r.width, v = view.current, s = anim.current.s;
+      const wx = ((e.clientX - r.left) * k - m.ox) / m.sm, wy = ((e.clientY - r.top) * k - m.oy) / m.sm;
+      return { x: c.width / 2 + (wx - v.x) * s, y: c.height / 2 + (wy - v.y) * s };
+    });
     c.addEventListener('wheel', onWheel, { passive: false });
-    return () => c.removeEventListener('wheel', onWheel);
+    mc?.addEventListener('wheel', onMiniWheel, { passive: false });
+    return () => {
+      c.removeEventListener('wheel', onWheel);
+      mc?.removeEventListener('wheel', onMiniWheel);
+    };
   }, [zoomTo, layerBy, ready]);
 
   const onKeyDown = (e) => {
