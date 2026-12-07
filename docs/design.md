@@ -903,6 +903,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - **The router keeps the floor change's own tile in the path**, as an entry without time of its own. The time is still counted on the landing entry, so run times don't change (Thais temple → depot: 67 steps, 24 s, as before).
   - `onto`: stairs, ramps, holes and forcefields, which you step onto.
   - `use`: ladders, grates, rope spots and stone piles, used from the tile next to them. Left out when you already stand on it.
+- **Straight into a hole when it's just as fast (user 2026-12-02: "always wants to go into a hole from the square north west of the hole"):** stepping onto stairs or a hole diagonally takes no longer than straight (TVP creature.cpp: the x3 is only for a diagonal on the same floor), so ties went to whichever side the search met first, often the north-west. The search now adds 1 ms to a diagonal step onto a floor change (not to the times shown), so the straight way wins a tie. Tested on 30 holes on 7.2 from 3 tiles away on each side: the diagonals left are where a wall makes the straight way a step longer.
 - **On the map:**
   - The yellow line goes onto the stairs or hole, so you can see which one to take.
   - A used ladder or rope spot gets a short dashed line from where you stand.
@@ -1017,9 +1018,9 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 - **Ways to set it (all three, as the user chose):**
   - **Right-click** on the map: a client-style menu at the mouse with "Route from here", "Route to here", and "Clear route" when there is one. It uses the tile under the mouse on the floor you're on.
   - A **Route** button by the search opens the **route panel**, with From / To fields using the same search (towns, places, depots, NPCs, positions; no items), plus **Swap** and **Show** (fit the whole route).
-  - **"Route here"** in the NPC window sets that NPC as the destination.
   - **Route opens with a destination** (user 2026-12-05: people search a place like Hellgate, or move the map there, then open Route to plan from where they are): when From, stops and To are all empty, Route fills **To** with the last searched place (town, place, depot, location, house, NPC, position; not items, monsters or quests) if it is still on screen, else with the tile in the middle of the visible map (right of the quest panel; the seen tile, as with right-click) when zoomed in to 16 or more. Zoomed further out, or with anything already filled in, it just opens.
   - **A quest as From, To or a stop** (user 2026-12-06: picking Double Hero Quest as To did nothing): a quest result is its reward chest on this map version (`world.questChests()`, the gold ring on the map). Quests without a chest here, and other results without a spot, are left out of the field's list.
+  - **"Route here"** in the NPC window sets that NPC as the destination.
 - **On the map:**
   - The route is a yellow line with a dark edge on this floor, faint yellow dashes on other floors. Surface floors are shifted like the client draws them.
   - Dots: green start, red end; orange/blue where you go up/down (a big dot where you change floor, a small one where you arrive).
@@ -1054,7 +1055,6 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
   - **"Isle of Solitude" is now a place, not a town:** it's the GM island, not a player town. REAL_TOWNS is now 12 towns.
   - A name that would overlap one already drawn is skipped (e.g. Vega next to Senja on the world view) and shows again when zoomed in.
 - Tested: the world view at 0.5 (11 names, no overlap) and Thais at 4.
-
 - **Labels and markers (asked for by a player through Ryndean, 2026-12-03, for cinematic recordings of the map: show or hide town names and NPC names; with the spawn timers, "a main checkbox and sub check boxes"; then Ryndean: "The labels of shops as well as spawn amounts should be hidden as well. Could have their own checkboxes among the sub boxes", and for NPCs "an option to NOT have them pop out when you're zoomed out or on another floor so you can do cinematic recordings of the world as it would be seen above"; "If shop labels are unchecked so should the character of the shop be"; "Yes creatures should be included in the pop out toggle"):**
   - Settings, "Show on the map": **Labels and markers**, with **Town names**, **NPC names**, **Creatures pop out**, **Shops**, **Spawn amounts**, **Spawn timers**, **Quest hints** and **Door keys** indented under it. All on by default, each kept in the browser (`tm-show-labels`, `tm-show-town-names`, `tm-show-npc-names`, `tm-creatures-pop-out`, `tm-show-shops`, `tm-show-spawn-amounts`, `tm-show-spawn-times`, `tm-show-quest-hints`, `tm-show-door-keys`; '0' when turned off, `keptOn`).
   - Folding (user 2026-12-03): the settings under **Labels and markers** fold open and closed with a small raised button (▸ / ▾, 14px so the direction is easy to see, user 2026-12-03) at the right end of its row. Closed by default, each time the page loads; not kept in the browser. Folding only hides the ticks, it doesn't change what's drawn.
@@ -1072,6 +1072,7 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
     - **Door keys** (same request): the keys over locked doors and the selected door's frame, and the click that opens the door window (as Shops: what isn't drawn can't be clicked). Doors are still drawn open or closed as unlocked.
   - "Players in houses" keeps its own setting (outfits and names together), outside the switch. With it on, a shop owner is still drawn once: `isShopOwner` leaves them out of the house renters (checked 2026-12-03 on Heart's shop, whose renter in the table is Heart Healer).
   - Tested on 7.2: Thais at zoom 16 with Creatures pop out on (NPCs over the roofs, e.g. Quentin on the temple) and off (only the NPCs in the streets, at real size); zoom 4 off: no NPCs; near 32463,32242 at zoom 32, on: a wolf "3x" and a troll "5x" marker, off: 3 wolves and 5 trolls each on a tile (also at zoom 16); Heart's shop with Shops off: no owner, no label (the NPC Gamel next door stays); the "5x" on the trolls with Spawn amounts on and off; Plains of Havoc at 32813,32264 at zoom 24 (off) and 64: the spawn's two ghouls beside the temple (32812,32264 and 32812,32263), none on the mountain under its floor 6 (slice 6b, `spawnSpots`).
+
 ### Slice 2b: search (built 2026-11-12)
 - **Converter → `places.json`** (`{ n, k: town | place | depot, p }`):
   - **Towns** from the map's town list (OTBM TOWNS), at their temple, only where the temple tile exists: 43 of 47 (Ankrahmun and others aren't on the 7.1 map). Since 2026-12-06 the 7.1 town list is 7.2's (slice 2 plan, Towns): 9 of 9, the 8 towns plus Isle of Solitude, as on 7.2. NPCs in Fibula, Senja, Folda and Vega now count for the nearest of those towns (`townOf`, the Town window).

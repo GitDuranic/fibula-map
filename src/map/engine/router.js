@@ -452,8 +452,11 @@ export function routerMain() {
             const t1 = stepTime(bytes[nt] * 2 || 100);
             relax(cid(d), cost + (diag ? 3 * t1 : t1), k, kind, cid(nt), 1, -1);
           } else {
-            // Stairs, ramp or hole: stepping on it is one move to the other floor.
-            relax(cid(d), cost + stepTime(groundAt(d)), k, kind, cid(nt), 1, -1);
+            // Stairs, ramp or hole: stepping on it is one move to the other floor. Diagonally it's just as fast (the
+            // server's x3 is only on the same floor), so a tie went to whichever side the search met first, often the
+            // north-west (user 2026-12-02: "always wants to go into a hole from the square north west"). 1 ms more for
+            // the diagonal, in the search only, makes the straight way win a tie; a diagonal that saves time still wins.
+            relax(cid(d), cost + stepTime(groundAt(d)) + (diag ? 1 : 0), k, kind, cid(nt), 1, -1);
           }
           continue;
         }
