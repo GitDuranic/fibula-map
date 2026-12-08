@@ -115,6 +115,9 @@ const teleports = []; // [x, y, z, to x, to y, to z]: items with a teleport dest
 // Locked doors and keys (see tools/lib/doors.js): doors [{ pos, sid, num }], keys Map(key number -> key server id).
 const DOOR_LISTS = doorLists(DATA);
 const lockedDoors = [], keys71 = new Map();
+// House tiles (OTBM HOUSETILE): only the renter and their guests get in, so routes never go through a house (user
+// 2026-12-08: a Thais -> dragons route went through a house at 32395,32155,7). Editors' "Make walkable" still wins.
+const houseTiles = new Set();
 const pickSpots = []; // [x, y, z]: hidden mud holes, opened with a pick (lib/walk.js PICK_GROUNDS)
 // Levers that open a way (slice 20a, tools/data/lever-passages.json): found on the map by their action id.
 let leverPassages = [];
@@ -143,7 +146,7 @@ log('Reading map');
       case OTBM.TILE_AREA: area = { x: r.u16(), y: r.u16(), z: r.u8() }; tile = null; return true;
       case OTBM.TILE: case OTBM.HOUSETILE: {
         const x = area.x + r.u8(), y = area.y + r.u8(), z = area.z;
-        if (node.type === OTBM.HOUSETILE) r.u32();
+        if (node.type === OTBM.HOUSETILE) { r.u32(); houseTiles.add(`${x},${y},${z}`); }
         tile = [];
         pos = [x, y, z];
         while (r.left > 0) {
@@ -281,7 +284,7 @@ for (let z = 0; z < 16; z++) {
     const buf = new Uint8Array(CHUNK * CHUNK);
     for (const [i, items] of floors[z].get(`${cx},${cy}`)) {
       const x = cx * CHUNK + (i % CHUNK), y = cy * CHUNK + Math.floor(i / CHUNK);
-      const sp = walk.speedAt(x, y, z) || (plateWalk.has(`${x},${y},${z}`) ? walk.groundSpeedAt(x, y, z) : 0);
+      const sp = houseTiles.has(`${x},${y},${z}`) ? 0 : walk.speedAt(x, y, z) || (plateWalk.has(`${x},${y},${z}`) ? walk.groundSpeedAt(x, y, z) : 0);
       if (sp) {
         buf[i] = Math.max(1, Math.min(255, Math.round(sp / 2))); speeds.set(sp, (speeds.get(sp) || 0) + 1); walkTiles.push([x, y, z]);
         const cut = walk.cutAt(x, y, z);
@@ -398,7 +401,10 @@ const climbInfo = (x, y, z) => {
   }
   return t;
 };
-const climbs = buildClimbs({ tiles: walkTiles, tileInfo: climbInfo, walkable: (x, y, z) => walk.speedAt(x, y, z) > 0 });
+// Floor changes into or out of a house (house stairs, ladders) lead nowhere for a route either.
+const inHouse = (x, y, z) => houseTiles.has(`${x},${y},${z}`);
+walk.links = walk.links.filter((l) => !inHouse(l[0], l[1], l[2]) && !inHouse(l[3], l[4], l[5]));
+const climbs = buildClimbs({ tiles: walkTiles, tileInfo: climbInfo, walkable: (x, y, z) => walk.speedAt(x, y, z) > 0 && !inHouse(x, y, z) });
 {
   const n = (f) => climbs.filter(f).length;
   const perFloor = Array.from({ length: 16 }, (_, z) => n((c) => c[2] === z)).map((c, z) => c && `${z}:${c}`).filter(Boolean).join(' ');
