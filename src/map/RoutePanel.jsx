@@ -21,10 +21,11 @@ export const MAX_STOPS = 9;
 
 // A place for a route (from a search result): { label, pos: [x, y, z] }, or null for results without a spot.
 // A quest is its reward chest on this map version (user 2026-12-06: picking Double Hero Quest as To did nothing).
+// A house renter is their front door (place.go): routes don't go into houses.
 export function routePoint(r, world) {
   if (r.kind === 'Position') return { label: r.name, pos: [r.pos.x, r.pos.y, r.pos.z] };
   if (r.kind === 'NPC') return { label: r.npc.n, pos: r.npc.p };
-  if (r.place) return { label: r.name, pos: r.place.p };
+  if (r.place) return { label: r.name, pos: r.place.go || r.place.p };
   if (r.kind === 'Quest') {
     const c = world?.questChests().chests.find((x) => x.quest === r.quest);
     return c ? { label: r.name, pos: c.p } : null;

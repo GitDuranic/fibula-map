@@ -157,10 +157,12 @@ const NPC_ELSEWHERE_ALPHA = 0.45;
 // [name, [[x, y, z], ...] free squares, [x, y, z, direction] front door or null]). Random on every page load (user: 'On ctrl+f5 refresh shouldn't they move to a
 // new random spot?'), then kept while the page is open.
 // renter: { renter, outfit } from fetchHouseRenters.
+// go: where a route to the renter ends, the square outside the front door. Routes never go into houses (walk.bin),
+// and a spot deep inside one is too far from a walkable tile for the router (Ryndean 2026-12-09).
 function housePose(row, { renter, outfit }) {
-  const [house, spots, door] = row, pick = Math.floor(Math.random() * 4);
-  if (pick === 3 && door) return { n: renter, o: outfit, house, p: door.slice(0, 3), dir: door[3] };
-  return { n: renter, o: outfit, house, p: spots[Math.floor(Math.random() * spots.length)], dir: [2, 1, 3, 2][pick] };
+  const [house, spots, door] = row, pick = Math.floor(Math.random() * 4), go = door ? door.slice(0, 3) : null;
+  if (pick === 3 && door) return { n: renter, o: outfit, house, p: door.slice(0, 3), dir: door[3], go };
+  return { n: renter, o: outfit, house, p: spots[Math.floor(Math.random() * spots.length)], dir: [2, 1, 3, 2][pick], go };
 }
 
 // Zooming in to MAIN_FROM shows the floor you have set, "this floor only". Ctrl + wheel goes up or down from there;
@@ -2888,9 +2890,10 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
         if (r?.renter === sh.owner && r.outfit) sh.outfit = r.outfit;
       }
       housePlayers.current = houses.filter(([h]) => renters.has(h) && !isShopOwner(h, renters.get(h).renter)).map((row) => housePose(row, renters.get(row[0])));
-      // Searchable by renter (17d, user 2026-11-25): picking one goes to their house (also a route end).
+      // Searchable by renter (17d, user 2026-11-25): picking one goes to their house (also a route end: place.go,
+      // their front door, when there is one).
       world.houseEntries = [...housePlayers.current, ...shopsRef.current.map((sh) => ({ n: sh.owner, house: sh.house, p: sh.p }))]
-        .map((pl) => ({ kind: 'House', name: pl.n, house: pl.house, place: { p: pl.p }, lower: pl.n.toLowerCase() }));
+        .map((pl) => ({ kind: 'House', name: pl.n, house: pl.house, place: pl.go ? { p: pl.p, go: pl.go } : { p: pl.p }, lower: pl.n.toLowerCase() }));
       redraw();
     }, (e) => { if (live) setHouseNote(`Could not load the house renters (${e.message || e}).`); });
     return () => { live = false; };
@@ -3617,7 +3620,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     setResults([]);
     setQuery(r.name);
     // Remembered for the Route button: an empty Route panel gets it as its destination (user 2026-12-05).
-    const p = r.pos ? [r.pos.x, r.pos.y, r.pos.z] : r.npc?.p || r.place?.p;
+    const p = r.pos ? [r.pos.x, r.pos.y, r.pos.z] : r.npc?.p || r.place?.go || r.place?.p;
     lastPlace.current = p && r.kind !== 'Item' && r.kind !== 'Monster' && r.kind !== 'Quest' ? { label: r.name.slice(0, 60), pos: p } : null;
     monSearch.current = r.kind === 'Monster' ? r.mon : null;
     if (r.kind === 'Monster') { fitMonsters(r.mon); return; }
