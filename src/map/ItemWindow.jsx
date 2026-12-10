@@ -10,7 +10,7 @@ function Traders({ world, title, rows, onNpc }) {
       <div className="tm-section-title">{title}</div>
       {rows.map(({ npc, price }) => (
         <button type="button" className="tm-travel" key={npc.n + npc.p.join(',')} onClick={() => onNpc(npc)} title={`Show ${npc.n} on the map`}>
-          <span className="tm-offer-name">{npc.n}<span className="tm-town">, {world.townOf(npc.p)}</span></span>
+          <span className="tm-offer-name">{npc.n}<span className="tm-town">, {world.npcTown(npc)}</span></span>
           <span className="tm-offer-price">{price} gp</span>
         </button>
       ))}

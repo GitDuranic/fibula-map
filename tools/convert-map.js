@@ -14,6 +14,7 @@
 //   <houses>                                         that map's house list (optional: "Players in houses")
 //   tools/data/wikiquests.json, custom-places.json   TibiaWiki quests; the user's named locations
 //   tools/data/extra-towns.json                      real towns missing from the map's town list (Fibula on 7.2)
+//   tools/data/npc-towns.json                        an NPC's town where the nearest town is wrong (Hardek: Thais)
 //   tools/data/fibula-quests.json                    the user's Project Fibula quest list (slice 12, edited on the map)
 // Outputs (in <out>/):
 //   items.json            draw info and name for every item on the map or traded by an NPC (keyed by client id),
@@ -34,7 +35,8 @@
 //   monsters.json, monsters.png  monster kinds (stats, outfit, loot without chances) and 7.1 spawns, see below
 //   npcs.json, npcs.png   NPCs: [{ n name, p [x,y,z], img [x,y,w,h] in npcs.png (outfit standing, coloured),
 //                         d displacement, sells/buys [[client id, price(, fluid type)]], travel [[name, price, x,y,z]],
-//                         t talk file name (if it has a conversation) }]
+//                         t talk file name (if it has a conversation),
+//                         town (only when tools/data/npc-towns.json names it; else the app takes the nearest town) }]
 //                         (7.1 positions from --spawn; names/outfits/trade/travel from the TVP NPC files for now)
 //   spells.json           spells (words, magic level, mana, vocations, icon) and the NPCs that teach them (lib/spells.js)
 //   spell-icons.png       spell pictures that aren't items: effect animations, an outfit (lib/spells.js spellPictures)
@@ -625,6 +627,11 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify(placesOut));
 log(`Places: ${townsHere.length} towns (of ${towns.length} in the town list), ${depots.length} depots (${lockers.length} lockers)`);
 
 writePng(path.join(OUT, 'npcs.png'), npcSheetW, npcSheetH, npcSheet);
+// An NPC's town when the nearest one is wrong (tools/data/npc-towns.json, by name; user 2026-12-10: Hardek lives
+// about halfway between Fibula and Thais and belongs to Thais).
+for (const [name, town] of Object.entries(JSON.parse(fs.readFileSync('tools/data/npc-towns.json', 'utf8')))) {
+  for (const n of npcsOut) if (n.n === name) n.town = town;
+}
 fs.writeFileSync(path.join(OUT, 'npcs.json'), JSON.stringify(npcsOut));
 // Player outfits, plain + colour mask, for the renters in their houses (slice 17b, lib/playeroutfits.js).
 {

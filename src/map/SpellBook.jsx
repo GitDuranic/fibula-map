@@ -50,7 +50,7 @@ function SpellFold({ world, spell: s, voc, onNpc }) {
   const teachers = s.t.filter((t) => t.v.includes(voc));
   const towns = new Map();
   for (const t of teachers) {
-    const town = world.townOf(t.npc.p) || 'Elsewhere';
+    const town = world.npcTown(t.npc) || 'Elsewhere';
     if (!towns.has(town)) towns.set(town, []);
     towns.get(town).push(t);
   }

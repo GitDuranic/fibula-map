@@ -806,7 +806,7 @@ export class World {
       for (const m of this.monKinds || []) for (const [id] of m.loot || []) loot.add(id);
       const best = new Map(); // item id -> { price, towns: Map(town -> npcs) }
       for (const n of this.npcs) {
-        const t = this.townOf(n.p);
+        const t = this.npcTown(n);
         for (const [id, price, fluid] of n.buys) {
           if (fluid != null || !loot.has(id) || !(price > 0)) continue;
           let b = best.get(id);
@@ -827,6 +827,11 @@ export class World {
       this.lootIds = new Set(best.keys());
     }
     return this.lootIds.has(id);
+  }
+
+  // An NPC's town: the converter's town when tools/data/npc-towns.json names one (Hardek: Thais), else the nearest.
+  npcTown(npc) {
+    return npc.town || this.townOf(npc.p);
   }
 
   // The nearest real town to a position (for "Al Dee, Rookgaard").
