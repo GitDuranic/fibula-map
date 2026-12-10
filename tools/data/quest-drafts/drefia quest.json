@@ -1,0 +1,62 @@
+{
+  "quest": "Drefia Quest",
+  "wiki": "https://tibia.fandom.com/wiki/Medusa_Shield_Quest/Spoiler",
+  "map": "The wiki's Medusa Shield Quest (aka Star Room / Necromancer / Blue Robe Quest) = Fibula's Drefia Quest (user 2026-12-10). Positions from the 7.2 map: entrance 32996,32412,7, down at 33001,32417,8 and 33003,32415,9, hole 32997,32397,10 (open on the map, no shovel needed), gate of expertise 33032,32398,11, rope spot 33035,32399,11 -> 33035,32400,10, the star room's stone coffin 33049,32399,10 (action id 1127: a bag with medusa shield, blue robe, skull staff). Left out: the wiki's Drefia Wyrm Lair beyond the room (no wyrms on the 7.1 or 7.2 map) and the daily respawns on the sacrificial stones (side note).",
+  "segments": [
+    {
+      "name": null,
+      "steps": [
+        {
+          "kind": "note",
+          "text": "Level 60 (70 recommended). Bring a rope; antidote runes and the invisible spell help against the undead.",
+          "source": "Required equipment: Rope. Prefered Antidote and Invisible spell. | lvl = 60 | lvlrec = 70"
+        },
+        {
+          "kind": "go",
+          "text": "Enter the main dungeon of Drefia, west of Darashia. Going invisible helps: lots of undead here.",
+          "at": [32996, 32412, 7],
+          "source": "Head to Drefia west of Darashia and enter the main dungeon here. It is advised to use the Invisibility spell here due to the overwhelming undead force."
+        },
+        {
+          "kind": "go",
+          "text": "Go down two more floors, to the third floor of the main dungeon.",
+          "at": [33003, 32415, 9],
+          "source": "Follow the map above, or just descend to the third floor of the main dungeon."
+        },
+        {
+          "kind": "go",
+          "text": "Head north about 18 steps; the hole is on your left. Go down.",
+          "at": [32997, 32397, 10],
+          "source": "On the third floor, head straight north approximately 18 steps. To your left will be a hole. Open it with a Shovel and go down."
+        },
+        {
+          "kind": "go",
+          "text": "Head east through the level 60 gate of expertise.",
+          "at": [33032, 32398, 11],
+          "source": "Follow the map above, or head east and through the level 60 Gate of Expertise."
+        },
+        {
+          "kind": "go",
+          "text": "Use your rope right behind the gate to climb up into the star room.",
+          "at": [33035, 32399, 11],
+          "source": "Prepare yourself as there will be an army of undead up here"
+        },
+        {
+          "kind": "kill",
+          "text": "Clear the room: necromancers, priestesses and their summons, demon skeletons, vampires, ghosts, mummies. With luck it's already clear; at lower levels let a mage or paladin go invisible and throw great fireballs first.",
+          "at": [33044, 32400, 10],
+          "monster": "Necromancer",
+          "source": "Prepare yourself as there will be an army of undead up here (Demon Skeletons, Ghosts, Zombies, Vampires, several Necromancers, several Priestesses and their summons (Ghoul, Ghosts and Mummies)). Note: with luck, the room will already be clear. ... A good strategy at lower levels would be to get either a mage or paladin to go invisible and Great Fireball the entire spawn a few times"
+        },
+        {
+          "kind": "reward",
+          "text": "The stone coffin in the east of the room: Medusa Shield, Blue Robe and Skull Staff.",
+          "at": [33049, 32399, 10],
+          "items": [["medusa shield", 1], ["blue robe", 1], ["skull staff", 1]],
+          "object": 1983,
+          "source": "The Medusa Shield, Blue Robe and Skull Staff are located in a coffin in the easterly section of the room."
+        }
+      ]
+    }
+  ]
+}
