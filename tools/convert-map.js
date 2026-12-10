@@ -13,6 +13,7 @@
 //   <spawn>                                          that map's NPC and monster spawns
 //   <houses>                                         that map's house list (optional: "Players in houses")
 //   tools/data/wikiquests.json, custom-places.json   TibiaWiki quests; the user's named locations
+//   tools/data/extra-towns.json                      real towns missing from the map's town list (Fibula on 7.2)
 //   tools/data/fibula-quests.json                    the user's Project Fibula quest list (slice 12, edited on the map)
 // Outputs (in <out>/):
 //   items.json            draw info and name for every item on the map or traded by an NPC (keyed by client id),
@@ -539,6 +540,12 @@ const npcsOut = npcList.map((n, i) => {
 const REAL_TOWNS = new Set(['Rookgaard', 'Thais', 'Carlin', 'Kazordoon', "Ab'Dendriel", 'Edron', 'Darashia', 'Venore', 'Fibula', 'Senja', 'Folda', 'Vega']);
 const placesOut = [];
 const townsHere = towns.filter((t) => tileAt(...t.temple)); // e.g. Ankrahmun is listed but not on the 7.1 map
+// Real towns the map's town list doesn't have (tools/data/extra-towns.json): Fibula is a town on Fibula but not in the
+// 7.2 list (user 2026-12-10), so its NPCs were "Rookgaard". Added as a town (search, label, Town window, NPC town);
+// not used for the scripts' Town(N) teleports or depot names below (nearestTown), which follow the map's own list.
+for (const e of JSON.parse(fs.readFileSync('tools/data/extra-towns.json', 'utf8'))) {
+  if (!townsHere.some((t) => t.name === e.n) && tileAt(...e.p)) townsHere.push({ name: e.n, temple: e.p, extra: true });
+}
 for (const t of townsHere) placesOut.push({ n: t.name, k: REAL_TOWNS.has(t.name) ? 'town' : 'place', p: t.temple });
 // Depots: lockers within 16 tiles of each other, on any floor, are one depot (depots span floors, e.g. Thais 5-8).
 // It is placed on its floor closest to the ground floor (where you walk in), at the middle of the lockers there.
@@ -549,7 +556,7 @@ for (const l of lockers) {
   for (const g of near) groups.splice(groups.indexOf(g), 1);
   groups.push(merged);
 }
-const nearestTown = (p) => townsHere.filter((t) => REAL_TOWNS.has(t.name)).reduce((b, t) => {
+const nearestTown = (p) => townsHere.filter((t) => REAL_TOWNS.has(t.name) && !t.extra).reduce((b, t) => {
   const d = Math.hypot(t.temple[0] - p[0], t.temple[1] - p[1]);
   return !b || d < b.d ? { t, d } : b;
 }, null)?.t.name || '';
