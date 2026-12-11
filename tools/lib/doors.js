@@ -10,13 +10,14 @@ const luaTable = (text, name) => {
   return new Set(m ? [...m[1].matchAll(/\d+/g)].map((x) => +x[0]) : []);
 };
 
-// { locked: Set(server id), keys: Set(server id) }
+// { locked: Set(server id), keys: Set(server id), level: Set(server id) (gates of expertise, closed and open) }
 export function doorLists(dataDir) {
   const g = fs.readFileSync(path.join(dataDir, 'global.lua'), 'latin1');
-  return { locked: luaTable(g, 'lockedDoors'), keys: luaTable(g, 'keys') };
+  const level = new Set([...luaTable(g, 'closedLevelDoors'), ...luaTable(g, 'openLevelDoors')]);
+  return { locked: luaTable(g, 'lockedDoors'), keys: luaTable(g, 'keys'), level };
 }
 
-// Reads an OTBM item's attributes (after its id): { count, tele: [x, y, z], actionId, keyNumber, keyhole }.
+// Reads an OTBM item's attributes (after its id): { count, tele: [x, y, z], actionId, keyNumber, keyhole, doorLevel }.
 // Stops at an attribute it doesn't know (nothing after it is read).
 export function readItemAttrs(r) {
   const a = {};
@@ -26,7 +27,8 @@ export function readItemAttrs(r) {
     else if (attr === 4) a.actionId = r.u16();
     else if (attr === 23) a.keyNumber = r.u16();
     else if (attr === 24) a.keyhole = r.u16();
-    else if (attr === 5 || attr === 10 || attr === 22 || (attr >= 25 && attr <= 27)) r.u16(); // unique id, depot, charges, door quest/level
+    else if (attr === 27) a.doorLevel = r.u16(); // level a gate of expertise needs
+    else if (attr === 5 || attr === 10 || attr === 22 || attr === 25 || attr === 26) r.u16(); // unique id, depot, charges, door quest
     else if (attr === 14 || attr === 17) r.u8(); // house door id, decaying state
     else if (attr === 16) r.u32(); // duration
     else if (attr === 6 || attr === 7) r.str(); // text, description

@@ -275,6 +275,7 @@
 .tm-door-key { align-items: center; }
 .tm-door-text { display: flex; flex-direction: column; min-width: 0; }
 .tm-door-num, .tm-door-pos { color: #8a8a8a; }
+.tm-door-level { font-weight: bold; }
 .tm-route-locked { margin-top: 2px; color: #c0c0c0; }
 .tm-route-note { margin-bottom: 4px; color: #a0a0a0; font-style: italic; }
 

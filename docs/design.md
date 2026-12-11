@@ -496,6 +496,13 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Level doors show their level (built 2026-12-11)
+- **Asked (user):** "Can every door show it's level requirement when you click on it?" (after asking the level of the gate at 33302,31692,11: 30).
+- **Data:** the level is the OTBM door level attribute (27, TVP `src/iomap.h`) on the gates of expertise (TVP `global.lua` `closedLevelDoors` / `openLevelDoors`). `readItemAttrs` used to skip it; it now returns `doorLevel`. The converter writes `leveldoors.json`: `[[x, y, z, level]]` (0 = no level in the map data). A separate file, not `doors.json`, because everything in `doors.json` is a locked door that blocks routes. 7.2: 32 gates, all with a level (20 to 100). 7.1 has none (as found 2026-11-13), and data without the file has none.
+- **Click:** from the zoom where key icons show (`KEYS_FROM`), clicking the gate's tile (pointer cursor on hover) opens the door window: "Gate of expertise", **Level 30**, "Only the worthy may pass.", the position. No icon, nothing to unlock.
+- **Routes unchanged:** they still go through level doors as before; the level isn't checked against the Route panel's level. Quest doors don't show anything yet.
+- Needs a reconvert of a map-data folder for its gates (7.2 done here 2026-12-11; Ryndean makes his site's files, so he converts 7.2 again for the window to show there).
+
 ### Slice 27: help (asked for 2026-12-05)
 - User: "a small questionmark button that is like a help, it will run you through functions and how to use them quickly. what the settings do. what you can search for, quests, spells, spawns, finding where to sell loot by item or town".
 - **A ? button** at the end of the Route / Settings row, a narrow square (22px). It opens **Help**, a window over the map that looks like Settings (`HelpWindow.jsx`, `tm-help`). The ? opens and closes it.

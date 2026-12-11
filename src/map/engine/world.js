@@ -125,6 +125,10 @@ export class World {
     // allDoors: every one the converter found; doors / doorAt: without the ones editors marked "Not locked" (14a).
     this.allDoors = doors.map(([x, y, z, id, open, key, keyId]) => ({ p: [x, y, z], id, open, key, keyId }));
     this.allDoorAt = new Map(this.allDoors.map((d) => [d.p.join(','), d]));
+    // Gates of expertise: { p [x,y,z], level (0 = not in the map data) }, shown in the door window on a click.
+    // Older data without leveldoors.json: none.
+    const levelDoors = await loadJson(`${this.base}/leveldoors.json`).catch(() => []);
+    this.levelDoorAt = new Map(levelDoors.map(([x, y, z, level]) => [`${x},${y},${z}`, { p: [x, y, z], level }]));
     this.setTileFixes(new Set());
     this.isDoorOpen = () => false; // set by the map (unlocked doors, or all opened)
     // The map file's name (editors' tile fixes are kept per map, 14a); data from before it was written is the 7.1 map.

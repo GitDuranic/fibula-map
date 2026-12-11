@@ -2386,6 +2386,14 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     const t = tileAt(p);
     return visibleDoors(world, view.current, b.left, b.top, b.right, b.bottom).find(({ f }) => f[0] === t.x && f[1] === t.y)?.d || null;
   };
+  // The gate of expertise on the tile at canvas point p (user 2026-12-11: a click shows its level), from the zoom
+  // the key icons show at.
+  const levelDoorAtPoint = (p) => {
+    const world = worldRef.current;
+    if (!world?.levelDoorAt?.size || view.current.zoom < KEYS_FROM) return null;
+    const t = tileAt(p);
+    return world.levelDoorAt.get(`${t.x},${t.y},${t.z}`) || null;
+  };
 
   const redraw = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(draw);
@@ -3342,7 +3350,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       plateTipAt(e, seen);
       const l = floorChangeAtPoint(p);
       setHoverLink(l);
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || chestAtPoint(p) || townAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || l ? 'pointer' : '';
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = stepAtPoint(p) || chestAtPoint(p) || townAtPoint(p) || shopAtPoint(p) || npcAtPoint(p) || searchedAtPoint(p) || monsterAtPoint(p) || doorAtPoint(p) || levelDoorAtPoint(p) || l ? 'pointer' : '';
       return;
     }
     setHoverLink(null);
@@ -3441,7 +3449,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
       if (sh) { selectShop(sh); return; }
       const n = npcAtPoint(p), sm = !n && searchedAtPoint(p);
       const m = !n && !sm && monsterAtPoint(p);
-      const dr = !n && !sm && !m && doorAtPoint(p), l = !n && !sm && !m && !dr && floorChangeAtPoint(p);
+      const dr = !n && !sm && !m && (doorAtPoint(p) || levelDoorAtPoint(p)), l = !n && !sm && !m && !dr && floorChangeAtPoint(p);
       // An NPC of the quest you're on opens its conversation straight away (13f-0b, user); others their window.
       if (n) { selectNpc(n); if (questNpcs.current.has(n.n.toLowerCase())) openTalk(n); }
       else if (sm) {

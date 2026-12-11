@@ -118,6 +118,7 @@ const teleports = []; // [x, y, z, to x, to y, to z]: items with a teleport dest
 // Locked doors and keys (see tools/lib/doors.js): doors [{ pos, sid, num }], keys Map(key number -> key server id).
 const DOOR_LISTS = doorLists(DATA);
 const lockedDoors = [], keys71 = new Map();
+const levelDoors = []; // [x, y, z, level]: gates of expertise and the level they need (OTBM door level attribute)
 // House tiles (OTBM HOUSETILE): only the renter and their guests get in, so routes never go through a house (user
 // 2026-12-08: a Thais -> dragons route went through a house at 32395,32155,7). Editors' "Make walkable" still wins.
 const houseTiles = new Set();
@@ -155,7 +156,12 @@ log('Reading map');
         while (r.left > 0) {
           const attr = r.u8();
           if (attr === 3) r.u32();
-          else if (attr === 9) { const sid = r.u16(); if (DOOR_LISTS.locked.has(sid)) lockedDoors.push({ pos, sid, num: 0 }); addItem(sid); }
+          else if (attr === 9) {
+            const sid = r.u16();
+            if (DOOR_LISTS.locked.has(sid)) lockedDoors.push({ pos, sid, num: 0 });
+            if (DOOR_LISTS.level.has(sid)) levelDoors.push([...pos, 0]);
+            addItem(sid);
+          }
           else break;
         }
         const ck = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
@@ -178,6 +184,7 @@ log('Reading map');
         }
         if (a.tele) teleports.push([...pos, ...a.tele]);
         if (DOOR_LISTS.locked.has(sid)) lockedDoors.push({ pos, sid, num: a.keyhole || a.actionId || 0 });
+        if (DOOR_LISTS.level.has(sid)) levelDoors.push([...pos, a.doorLevel || 0]);
         if (PICK_GROUNDS.has(sid) && PICK_ACTION_IDS.has(a.actionId)) pickSpots.push(pos);
         if (LEVER_IDS.has(sid) && leverAids.has(a.actionId)) { if (!leverSpots.has(a.actionId)) leverSpots.set(a.actionId, []); leverSpots.get(a.actionId).push(pos); }
         if (DOOR_LISTS.keys.has(sid) && (a.keyNumber || a.actionId) && !keys71.has(a.keyNumber || a.actionId)) keys71.set(a.keyNumber || a.actionId, sid);
@@ -446,6 +453,12 @@ fs.writeFileSync(path.join(OUT, 'doors.json'), JSON.stringify(doorsOut));
   const typed = nums.filter((d) => keys71.has(d[5]) || map76.keys.has(d[5])).length;
   log(`Locked doors: ${doorsOut.length}, key number known for ${nums.length} (${from71} from 7.1, ${from76} from 7.6; ${new Set(nums.map((d) => d[5])).size} keys, ${typed} doors with a key of known look)`);
 }
+
+// ---------- level doors ----------
+// leveldoors.json: [[x, y, z, level (0 = not in the map data)]], for the door window on a click. Routes go through
+// them as before (doors count as open).
+fs.writeFileSync(path.join(OUT, 'leveldoors.json'), JSON.stringify(levelDoors));
+log(`Level doors: ${levelDoors.length} (${levelDoors.filter((d) => !d[3]).length} without a level), levels ${[...new Set(levelDoors.map((d) => d[3]))].sort((a, b) => a - b).join(', ')}`);
 
 // ---------- quest chests (slice 10) ----------
 // quests.json: [{ n quest name, v version ('' = the wiki gives none), reward (the wiki's text),
