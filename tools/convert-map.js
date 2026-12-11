@@ -35,7 +35,7 @@
 //   monsters.json, monsters.png  monster kinds (stats, outfit, loot without chances) and 7.1 spawns, see below
 //   npcs.json, npcs.png   NPCs: [{ n name, p [x,y,z], img [x,y,w,h] in npcs.png (outfit standing, coloured),
 //                         d displacement, sells/buys [[client id, price(, fluid type)]], travel [[name, price, x,y,z]],
-//                         t talk file name (if it has a conversation),
+//                         t talk file name (if it has a conversation), bank 1 (changes gold for platinum),
 //                         town (only when tools/data/npc-towns.json names it; else the app takes the nearest town) }]
 //                         (7.1 positions from --spawn; names/outfits/trade/travel from the TVP NPC files for now)
 //   spells.json           spells (words, magic level, mana, vocations, icon) and the NPCs that teach them (lib/spells.js)
@@ -547,6 +547,7 @@ const npcsOut = npcList.map((n, i) => {
     n: n.name, p: [n.x, n.y, n.z], img, d: disp ? [disp.x, disp.y] : [0, 0],
     sells: n.sells.map(offerOut).filter(Boolean), buys: n.buys.map(offerOut).filter(Boolean), travel,
     ...(n.behaviour ? { t: n.behaviour } : {}), // replaced by the talk file's name below
+    ...(n.bank ? { bank: 1 } : {}), // changes gold for platinum (search "bank", user 2026-12-11)
   };
 });
 // ---------- places: towns (the map's town list, also internal names like Mists or Minoroom) and depots ----------

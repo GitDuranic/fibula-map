@@ -89,7 +89,7 @@ export function parseOracle(text) {
 }
 
 // ---------- all NPCs ----------
-// Returns [{ name, x, y, z, dir, look, sells, buys, travel, oracle, behaviour (script path) }] (offers in server ids).
+// Returns [{ name, x, y, z, dir, look, sells, buys, travel, oracle, behaviour (script path), bank (changes money) }] (offers in server ids).
 export function loadNpcs({ spawnFile, npcDir, log = () => {} }) {
   const spawn = fs.readFileSync(spawnFile, 'latin1');
   const out = [], missing = [];
@@ -111,6 +111,8 @@ export function loadNpcs({ spawnFile, npcDir, log = () => {} }) {
         const text = fs.readFileSync(bFile, 'latin1');
         Object.assign(npc, parseBehaviour(text));
         npc.oracle = parseOracle(text); // the Oracle's one-way trips (empty for everyone else)
+        // A bank: its script takes in the shared bank conversation (change gold, platinum and crystal coins).
+        if (/^@"gen-bank\.ndb"/m.test(text)) npc.bank = true;
       }
     } else missing.push(a.npcname);
     out.push(npc);

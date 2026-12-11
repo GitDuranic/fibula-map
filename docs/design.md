@@ -496,6 +496,12 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### Banks are searchable (built 2026-12-11)
+- **Asked (user):** "There is places called "bank" that have the option exchange gold for platinum coins can we add those as searchable npcs with Bank, then it will list them all by town?"
+- **What a bank is:** an NPC whose TVP script takes in the shared bank conversation, `@"gen-bank.ndb"` (change gold, platinum and crystal coins). The converter marks those NPCs `bank: 1` in npcs.json (tools/lib/npcs.js). Nine scripts do; seven of those NPCs are on both the 7.1 and 7.2 maps: Briasol (Ab'Dendriel), Eva (Carlin), Muzir (Darashia), Ebenizer (Edron), Tezila (Kazordoon), Suzy (Thais), Rokyn (Venore). Ferks and Tesha live in towns that aren't on these maps.
+- **Search:** each bank is its own result, kind "Bank", named "Town (NPC)", e.g. "Thais (Suzy)". It's found by "bank" (then all banks are listed, A–Z by town), by the town name or by the NPC's name. Picking one flies there and opens the NPC, like an NPC result. The search box hint now says "Town, NPC, bank, item or x, y, z".
+- **Data:** the map data must be converted again for banks to appear; without `bank` in npcs.json there are no Bank results and nothing else changes.
+
 ### Level doors show their level (built 2026-12-11)
 - **Asked (user):** "Can every door show it's level requirement when you click on it?" (after asking the level of the gate at 33302,31692,11: 30).
 - **Data:** the level is the OTBM door level attribute (27, TVP `src/iomap.h`) on the gates of expertise (TVP `global.lua` `closedLevelDoors` / `openLevelDoors`). `readItemAttrs` used to skip it; it now returns `doorLevel`. The converter writes `leveldoors.json`: `[[x, y, z, level]]` (0 = no level in the map data). A separate file, not `doors.json`, because everything in `doors.json` is a locked door that blocks routes. 7.2: 32 gates, all with a level (20 to 100). 7.1 has none (as found 2026-11-13), and data without the file has none.

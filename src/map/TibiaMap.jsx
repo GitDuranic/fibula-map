@@ -3624,7 +3624,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
     if (r.kind === 'Quest') { goToQuest(r.quest); return; }
     redraw();
     if (r.kind === 'Position') jump(r.pos);
-    else if (r.kind === 'NPC') { jump({ x: r.npc.p[0], y: r.npc.p[1], z: r.npc.p[2] }); selectNpc(r.npc); }
+    else if (r.kind === 'NPC' || r.kind === 'Bank') { jump({ x: r.npc.p[0], y: r.npc.p[1], z: r.npc.p[2] }); selectNpc(r.npc); }
     else if (r.kind === 'Depot' || r.kind === 'Location' || r.kind === 'House') jump({ x: r.place.p[0], y: r.place.p[1], z: r.place.p[2] });
     else if (r.kind === 'Item') { selectNpc(null); selectDoor(null); setItem(r.item); }
     else {
@@ -3907,7 +3907,7 @@ export default function TibiaMap({ dataUrl: fixedUrl, maps = MAPS, defaultMap = 
             <label htmlFor="tm-search">Search</label>
           </div>
           <input
-            id="tm-search" className="tm-input" value={query} placeholder="Town, NPC, item or x, y, z"
+            id="tm-search" className="tm-input" value={query} placeholder="Town, NPC, bank, item or x, y, z"
             onChange={(e) => onQuery(e.target.value)} onKeyDown={onSearchKey} onBlur={() => setTimeout(() => setResults([]), 150)}
             onFocus={() => query && onQuery(query)} spellCheck={false} autoComplete="off"
           />

@@ -746,6 +746,13 @@ export class World {
     const label = { town: 'Town', place: 'Place', depot: 'Depot', custom: 'Location' };
     for (const p of this.places) entries.push({ kind: label[p.k], name: p.n, place: p });
     for (const n of this.npcs) entries.push({ kind: 'NPC', name: n.n, npc: n });
+    // Banks (user 2026-12-11): the NPCs that change gold for platinum, one result per bank named by its town, found
+    // with "bank" (or the town or NPC name) and listed by town. Picking one opens the NPC.
+    for (const n of this.npcs) {
+      if (!n.bank) continue;
+      const town = this.npcTown(n);
+      entries.push({ kind: 'Bank', name: `${town} (${n.n})`, npc: n, lower: `bank ${town} (${n.n})`.toLowerCase() });
+    }
     const items = new Map();
     for (const n of this.npcs) {
       for (const [id, , fluid] of [...n.sells, ...n.buys]) {
@@ -759,7 +766,7 @@ export class World {
     (this.monKinds || []).forEach((m, i) => { if (spawning.has(i)) entries.push({ kind: 'Monster', name: m.n, mon: i }); });
     // Quests (slices 10, 12): picking one goes to its first spot, or opens its window when it has none.
     for (const q of this.quests || []) entries.push({ kind: 'Quest', name: q.n, quest: q });
-    for (const e of entries) e.lower = e.name.toLowerCase();
+    for (const e of entries) e.lower ||= e.name.toLowerCase();
     this.searchEntries = entries;
   }
 
@@ -778,7 +785,7 @@ export class World {
     return [...this.searchEntries, ...(this.houseEntries || [])]
       .map((e) => ({ e, r: rank(e) }))
       .filter((x) => x.r >= 0)
-      .sort((a, b) => a.r - b.r || a.e.name.length - b.e.name.length || a.e.name.localeCompare(b.e.name))
+      .sort((a, b) => a.r - b.r || (a.e.kind === 'Bank' && b.e.kind === 'Bank' ? 0 : a.e.name.length - b.e.name.length) || a.e.name.localeCompare(b.e.name))
       .slice(0, limit)
       .map((x) => x.e);
   }
