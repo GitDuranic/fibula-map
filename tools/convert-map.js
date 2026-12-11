@@ -4,7 +4,7 @@
 //          [--houses "<house.xml>"] [--refresh-map "<otbm>"] [--out public/map-data]
 //
 // Inputs (none are in the repo: Ryndean makes them, see the README; every map version is converted the same way):
-//   <assets>/Tibia.dat, Tibia.spr, Tibia.pic         client files (7.6 format, 7.1 item data)
+//   <assets>/Tibia.dat, Tibia.spr, Tibia.pic         this version's client files (7.6 format; the 7.2 client for 7.2)
 //   <data>/items/items.otb, items.xml, global.lua,   TVP data: item list, door/key ids, NPCs,
 //     npc/, monster/, scripts/actions/map/quests.lua,  monsters, quest chests, the 7.6 map (key numbers, quest spots)
 //     world/map.otbm

@@ -28,11 +28,14 @@ The converter's input files aren't in the repo: Ryndean makes them. You need:
 
 | What | Files | Option |
 |---|---|---|
-| The client files (7.6 format, 7.1 item data) | `Tibia.dat`, `Tibia.spr`, `Tibia.pic` in one folder | `--assets <folder>` |
+| Per map version: the client files (7.6 format): the Fibula 7.1 client for 7.1, the Fibula 7.2 client for 7.2 | `Tibia.dat`, `Tibia.spr`, `Tibia.pic` in one folder | `--assets <folder>` |
 | TVP's server data (the `data` folder of TVP, a GPL-2 fork of [The Forgotten Server](https://github.com/otland/forgottenserver)): items, door and key ids, NPCs, monsters, quest chests, the 7.6 map | `items/items.otb`, `items/items.xml`, `global.lua`, `npc/`, `monster/`, `scripts/`, `world/map.otbm` | `--data <folder>` |
 | Per map version: the map, in TVP item ids | e.g. `Tibia71.otbm`, `map72.otbm` | `--map <file>` |
 | Per map version: its NPC and monster spawns | e.g. `Tibia71-spawn.xml`, `map-spawn.xml` | `--spawn <file>` |
 | Per map version, optional: its house list ("Players in houses") | e.g. `Tibia71-house.xml`, `map-house.xml` | `--houses <file>` |
+
+The 7.1 client draws 93 items (runes, backpack, many helmets, armours, shields, ...) with their 7.1 look; the 7.2 client
+has the same items and flags but their 7.2 look, so give each version its own client.
 
 Keep a map's file name when a new version of it comes: editors' tile fixes are kept per map file name
 (`Tibia71`, `map72`).
@@ -45,8 +48,8 @@ Open a terminal (on Windows: PowerShell or Git Bash) and run:
 git clone https://github.com/GitDuranic/fibula-map.git
 cd fibula-map
 npm install
-npm run convert -- --assets "<client>" --data "<tvp>/data" --map "<7.1>/Tibia71.otbm" --spawn "<7.1>/Tibia71-spawn.xml" --out public/map-data
-npm run convert -- --assets "<client>" --data "<tvp>/data" --map "<7.2>/map72.otbm" --spawn "<7.2>/map-spawn.xml" --houses "<7.2>/map-house.xml" --out public/map-data-72
+npm run convert -- --assets "<7.1 client>" --data "<tvp>/data" --map "<7.1>/Tibia71.otbm" --spawn "<7.1>/Tibia71-spawn.xml" --out public/map-data
+npm run convert -- --assets "<7.2 client>" --data "<tvp>/data" --map "<7.2>/map72.otbm" --spawn "<7.2>/map-spawn.xml" --houses "<7.2>/map-house.xml" --out public/map-data-72
 npm run dev
 ```
 

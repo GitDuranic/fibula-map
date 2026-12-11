@@ -496,6 +496,10 @@ Slices 5 and 6 were added on 2026-11-13; the slices after them moved up by two (
 
 ## Decisions made while building
 
+### 7.2 uses the 7.2 client (2026-12-11)
+- **Asked (user):** yes to bringing the house planner's 7.2 sprite fix to the map. The Fibula 7.1 client sets 93 items (runes, backpack, many helmets, armours, shields, ...) back to their 7.1 look; the map's 7.2 version drew them like that too.
+- **Done without code:** the Fibula 7.2 client (from Fibula-Testera-72, on this machine in `C:\git\tibia assets\client72\`) has the same 4990 items with the same flags, the same outfits and effects, and the same Tibia.pic; only those 93 items look different. So each map version now gets its own client: `--assets` for 7.2 is the 7.2 client. README's commands and the converter's header say so. (The planner, with one data set for all versions, needed `s71` instead; the map has a data folder per version.)
+
 ### Banks are searchable (built 2026-12-11)
 - **Asked (user):** "There is places called "bank" that have the option exchange gold for platinum coins can we add those as searchable npcs with Bank, then it will list them all by town?"
 - **What a bank is:** an NPC whose TVP script takes in the shared bank conversation, `@"gen-bank.ndb"` (change gold, platinum and crystal coins). The converter marks those NPCs `bank: 1` in npcs.json (tools/lib/npcs.js). Nine scripts do; seven of those NPCs are on both the 7.1 and 7.2 maps: Briasol (Ab'Dendriel), Eva (Carlin), Muzir (Darashia), Ebenizer (Edron), Tezila (Kazordoon), Suzy (Thais), Rokyn (Venore). Ferks and Tesha live in towns that aren't on these maps.
